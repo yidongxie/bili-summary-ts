@@ -21,12 +21,19 @@ export function createAudioProxyRouter(): Router {
     if (!isAllowedAudioProxyUrl(url)) { res.status(400).json({ success: false, error: "不支持的音频来源" }); return; }
 
     try {
+      // Abort the upstream download when the client disconnects so a closed
+      // tab doesn't keep streaming audio over the wire.
+      const controller = new AbortController();
+      let aborted = false;
+      res.on("close", () => { aborted = true; controller.abort(); });
+
       const audioRes = await fetch(url, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
           "Referer": "https://www.xiaoyuzhoufm.com/",
           "Range": req.headers.range || "bytes=0-",
         },
+        signal: controller.signal,
       });
 
       if (!audioRes.ok) {
@@ -50,20 +57,27 @@ export function createAudioProxyRouter(): Router {
       res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", "Range");
 
-      // Stream with disconnect detection
-      let aborted = false;
-      res.on("close", () => { aborted = true; });
-
+      // Stream with disconnect detection and backpressure: pause reading while
+      // the client socket buffer is full instead of buffering the file in RAM.
       const reader = audioRes.body?.getReader();
       if (reader) {
         while (true) {
           const { done, value } = await reader.read();
           if (done || aborted) break;
-          res.write(value);
+          if (!res.write(value)) {
+            await new Promise<void>((resolve) => {
+              const onDrain = () => { res.off("close", onDrain); resolve(); };
+              res.once("drain", onDrain);
+              res.once("close", onDrain);
+            });
+            if (aborted) break;
+          }
         }
+        if (aborted) await reader.cancel().catch(() => {});
       }
       res.end();
     } catch (err: any) {
+      if (err?.name === "AbortError") return; // client disconnected — normal
       console.error("[Audio proxy error]", err.message, url);
       if (!res.headersSent) {
         res.status(500).json({ success: false, error: "音频代理失败: " + err.message });

@@ -68,12 +68,14 @@ export async function extractVideoId(url: string): Promise<string> {
     const info = await new Promise<string>((resolve, reject) => {
       const mod = url.startsWith('https') ? https : http;
       const req = mod.get(url, { headers: BILI_HEADERS, timeout: 10000 }, (res) => {
+        res.resume(); // drain the body, we only need the Location header
         if (res.headers.location) {
           resolve(res.headers.location);
         } else {
           reject(new Error('b23.tv redirect failed'));
         }
       });
+      req.on('timeout', () => { req.destroy(); reject(new Error('b23.tv redirect timeout')); });
       req.on('error', reject);
     });
     url = info;

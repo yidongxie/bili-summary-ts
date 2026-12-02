@@ -9,6 +9,7 @@ import { URL } from "url";
 import { spawn } from "child_process";
 import Database from "better-sqlite3";
 import { enforceRateLimit } from "../common/rateLimit";
+import { assertSafePublicUrl } from "../common/urlSafety";
 import { getDecryptedConfig } from "../db/configStore";
 import { contentDisposition, slugify } from "./utils";
 import { fetchVideoInfo, extractVideoId, fetchPageList } from "../bilibili/api";
@@ -240,7 +241,7 @@ async function listUploaderVideos(url: string, cookies?: string): Promise<{ uplo
 
   let stdout = "";
   try {
-    const result = await execFileAsync(ytDlpPath, args, { timeout: 60000 });
+    const result = await execFileAsync(ytDlpPath, args, { timeout: 60000, maxBuffer: 32 * 1024 * 1024 });
     stdout = result.stdout;
   } catch (err: any) {
     console.error("[uploader] yt-dlp failed:", err.message);
@@ -457,11 +458,31 @@ export function createDownloadRouter(db: Database.Database): Router {
     const uidMatch = raw.match(/^(?:UID|uid)?\s*(\d+)$/);
     if (uidMatch) {
       url = `https://space.bilibili.com/${uidMatch[1]}/video`;
-    } else if (/space\.bilibili\.com/i.test(raw)) {
-      // ensure it points at the video tab
-      if (!/\/video/i.test(raw)) url = raw.replace(/\/+$/, "") + "/video";
     } else {
-      res.status(400).json({ success: false, error: "请输入博主空间链接（如 https://space.bilibili.com/UID）" });
+      // Strict hostname check: the old regex test would accept tricks like
+      // http://space.bilibili.com@169.254.169.254/ (userinfo + metadata IP).
+      let parsed: URL;
+      try { parsed = new URL(raw); } catch {
+        res.status(400).json({ success: false, error: "请输入博主空间链接（如 https://space.bilibili.com/UID）" });
+        return;
+      }
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        res.status(400).json({ success: false, error: "仅支持 http/https 链接" });
+        return;
+      }
+      if (parsed.hostname.toLowerCase() !== "space.bilibili.com") {
+        res.status(400).json({ success: false, error: "请输入博主空间链接（如 https://space.bilibili.com/UID）" });
+        return;
+      }
+      // Rebuild from parsed parts so userinfo/path tricks are dropped.
+      const cleanPath = parsed.pathname.replace(/\/+$/, "") || "";
+      const base = `${parsed.protocol}//${parsed.hostname}${cleanPath}`;
+      url = /\/video$/i.test(cleanPath) ? base : `${base}/video`;
+    }
+    try {
+      await assertSafePublicUrl(url);
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err?.message || "链接不安全" });
       return;
     }
 

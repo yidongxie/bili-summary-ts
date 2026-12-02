@@ -73,6 +73,9 @@ function yamlString(value: unknown): string {
   if (typeof value === "number" || (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(s))) return s;
   if (typeof value === "boolean") return s;
   let escaped = s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  // Newlines inside a quoted YAML scalar would fold/break the front matter;
+  // escape them so titles can never inject extra keys.
+  escaped = escaped.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
   escaped = escaped.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
   return '"' + escaped + '"';
 }

@@ -24,6 +24,7 @@ import {
 } from "../db/libraryStore";
 import { generateEmbeddingForItem, embedTexts, getEmbeddingConfig } from "../llm/embedding";
 import { searchLibrarySemantic, searchSimilarItems, getItemVector, listMissingEmbeddingItems } from "../db/embeddingStore";
+import { enforceRateLimit } from "../common/rateLimit";
 
 function requireUser(req: Request, res: Response): number | null {
   const user = req.user;
@@ -73,6 +74,7 @@ export function createLibraryRouter(db: Database.Database): Router {
   router.post("/api/library/reindex-embeddings", async (req: Request, res: Response) => {
     const userId = requireUser(req, res);
     if (!userId) return;
+    if (!enforceRateLimit(req, res, "reindex-embeddings", 3, 60 * 60 * 1000, String(userId))) return;
     const config = getEmbeddingConfig(db, userId);
     if (!config) { res.status(400).json({ success: false, error: "请先在设置中配置硅基流动 API Key（Whisper）" }); return; }
     const rows = listMissingEmbeddingItems(db, userId);
@@ -95,6 +97,7 @@ export function createLibraryRouter(db: Database.Database): Router {
   router.get("/api/library/semantic-search", async (req: Request, res: Response) => {
     const userId = requireUser(req, res);
     if (!userId) return;
+    if (!enforceRateLimit(req, res, "semantic-search", 120, 60 * 60 * 1000, String(userId))) return;
     const q = String(req.query.q || "").trim();
     if (!q) { res.json({ success: true, items: [] }); return; }
     const config = getEmbeddingConfig(db, userId);
@@ -132,6 +135,7 @@ export function createLibraryRouter(db: Database.Database): Router {
   router.post("/api/library", async (req: Request, res: Response) => {
     const userId = req.user?.id;
     if (!userId) { res.status(401).json({ success: false, error: "请先登录" }); return; }
+    if (!enforceRateLimit(req, res, "library-save", 120, 60 * 60 * 1000, String(userId))) return;
     const video = req.body.video ?? {};
     const summary = String(req.body.summary ?? "").trim();
     if (!video || !summary) { res.json({ success: false, error: "缺少视频信息或总结内容" }); return; }

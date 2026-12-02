@@ -53,6 +53,23 @@ export async function embedTexts(texts: string[], config: EmbeddingConfig): Prom
   return (res.data || []).map((d) => d.embedding || []);
 }
 
+// Providers cap the per-request input count; splitting keeps long subtitle
+// tracks working instead of failing the whole item.
+const EMBED_BATCH_SIZE = 64;
+
+async function embedTextsBatched(texts: string[], config: EmbeddingConfig): Promise<number[][]> {
+  const out: number[][] = [];
+  for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
+    const batch = texts.slice(i, i + EMBED_BATCH_SIZE);
+    const vecs = await embedTexts(batch, config);
+    if (vecs.length !== batch.length) {
+      throw new Error(`embedding 数量不匹配（期望 ${batch.length}，返回 ${vecs.length}）`);
+    }
+    out.push(...vecs);
+  }
+  return out;
+}
+
 interface SubtitleSeg { from: number; to: number; content: string; }
 
 function buildChunks(segments?: SubtitleSeg[]): Array<{ startSec: number; text: string }> {
@@ -92,7 +109,7 @@ export async function generateEmbeddingForItem(
   const texts = [itemText, ...chunks.map((c) => c.text)].filter((t) => t.trim());
   if (!texts.length) return;
   try {
-    const vecs = await embedTexts(texts, config);
+    const vecs = await embedTextsBatched(texts, config);
     if (vecs[0]?.length) saveEmbedding(db, item.id, config.model, vecs[0]);
     const segChunks = chunks
       .map((c, i) => ({ startSec: c.startSec, text: c.text, vector: vecs[i + 1] }))

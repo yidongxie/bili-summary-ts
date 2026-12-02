@@ -7,7 +7,7 @@ import https from 'https';
 import http from 'http';
 import { URL } from 'url';
 import { spawn } from 'child_process';
-import { isSafeUpstreamUrl } from '../common/urlSafety';
+import { isSafeUpstreamUrl, isSafePublicHttpUrl, assertSafePublicUrl } from '../common/urlSafety';
 // Resolve a working ffmpeg binary path. Order of preference:
 //   1. FFMPEG_PATH env var (set by the deploy script to a static binary)
 //   2. @ffmpeg-installer/ffmpeg npm bundle (no postinstall network needed)
@@ -59,6 +59,8 @@ const MAX_TRANSCRIBE_DURATION_SECONDS = parseInt(process.env.MAX_TRANSCRIBE_DURA
 // ~30-min chunks; transcribing them concurrently (instead of one-by-one) is the
 // single biggest speedup for 1h+ videos/podcasts.
 const MAX_CONCURRENT_TRANSCRIBE = Math.max(1, parseInt(process.env.MAX_CONCURRENT_TRANSCRIBE || "3", 10));
+// Hard cap so a hung ffmpeg cannot occupy a task slot forever.
+const FFMPEG_TIMEOUT_MS = Math.max(60000, parseInt(process.env.FFMPEG_TIMEOUT_MS || String(10 * 60 * 1000), 10));
 
 function assertUploadSize(filePath: string) {
   const size = fs.statSync(filePath).size;
@@ -127,6 +129,10 @@ function downloadToFile(url: string, dest: string, redirects = 5): Promise<void>
       if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
         res.resume();
         const next = new URL(res.headers.location, url).toString();
+        if (!isSafePublicHttpUrl(next)) {
+          reject(new Error('下载重定向到不安全的地址'));
+          return;
+        }
         downloadToFile(next, dest, redirects - 1).then(resolve, reject);
         return;
       }
@@ -168,13 +174,19 @@ function ffmpegToMp3(input: string, output: string): Promise<void> {
 }
 
 /** Generic ffmpeg wrapper that resolves on exit 0 and rejects otherwise. */
-function runFfmpeg(args: string[]): Promise<void> {
+function runFfmpeg(args: string[], timeoutMs = FFMPEG_TIMEOUT_MS): Promise<void> {
   return new Promise((resolve, reject) => {
     const p = spawn(ffmpegBinary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
+    const timer = setTimeout(() => {
+      try { p.kill('SIGKILL'); } catch { /* already gone */ }
+      reject(new Error(`ffmpeg timeout after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+    timer.unref?.();
     p.stderr.on('data', (c) => { stderr += c.toString(); });
-    p.on('error', (e) => reject(new Error(`ffmpeg spawn: ${e.message}`)));
+    p.on('error', (e) => { clearTimeout(timer); reject(new Error(`ffmpeg spawn: ${e.message}`)); });
     p.on('close', (code) => {
+      clearTimeout(timer);
       if (code === 0) resolve();
       else reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(-500)}`));
     });
@@ -189,13 +201,16 @@ function getAudioDuration(filePath: string): Promise<number> {
     // `-f null -` which DECODED the entire file just to get the duration.
     const p = spawn(ffmpegBinary, ['-i', filePath], { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
+    const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch { /* gone */ } }, 30000);
+    timer.unref?.();
     p.stderr.on('data', (c) => { stderr += c.toString(); });
     p.on('close', () => {
+      clearTimeout(timer);
       const m = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
       if (m) resolve(parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseFloat(m[3]));
       else resolve(0);
     });
-    p.on('error', () => resolve(0));
+    p.on('error', () => { clearTimeout(timer); resolve(0); });
   });
 }
 
@@ -267,11 +282,11 @@ function postMultipartRaw(
     const base = config.baseUrl.replace(/\/+$/, '');
     const url = new URL(base + '/audio/transcriptions');
     const boundary = '----BiliStudyBoundary' + Math.random().toString(16).slice(2);
-    const fileBuf = fs.readFileSync(filePath);
     const filename = path.basename(filePath);
+    const fileSize = fs.statSync(filePath).size;
     const header = (name: string, value: string) =>
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`, 'utf-8');
-    const parts: Buffer[] = [
+    const head = Buffer.concat([
       header('model', config.model),
       header('response_format', 'verbose_json'),
       // Word-level timestamps give us per-sentence timing. Some endpoints
@@ -281,10 +296,8 @@ function postMultipartRaw(
         `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: audio/mpeg\r\n\r\n`,
         'utf-8',
       ),
-      fileBuf,
-      Buffer.from(`\r\n--${boundary}--\r\n`, 'utf-8'),
-    ];
-    const body = Buffer.concat(parts);
+    ]);
+    const tail = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf-8');
     const mod = url.protocol === 'https:' ? https : http;
     // 清理 API Key，移除换行和无效字符
     const cleanApiKey = (config.apiKey || '').replace(/[\r\n\s]+/g, '').trim();
@@ -294,7 +307,7 @@ function postMultipartRaw(
         method: 'POST',
         headers: {
           'Content-Type': `multipart/form-data; boundary=${boundary}`,
-          'Content-Length': body.length,
+          'Content-Length': head.length + fileSize + tail.length,
           Authorization: `Bearer ${cleanApiKey}`,
         },
         timeout: 600000,
@@ -318,8 +331,13 @@ function postMultipartRaw(
     );
     req.on('error', reject);
     req.on('timeout', () => { req.destroy(); reject(new Error('Whisper timeout')); });
-    req.write(body);
-    req.end();
+    // Stream the file instead of buffering it: 50MB chunks × 3 concurrent
+    // requests used to add ~600MB of heap and trip pm2's 1G restart.
+    req.write(head);
+    const stream = fs.createReadStream(filePath);
+    stream.pipe(req, { end: false });
+    stream.on('end', () => req.end(tail));
+    stream.on('error', (e) => { req.destroy(); reject(e); });
   });
 }
 
@@ -395,7 +413,7 @@ async function transcribeFileSmart(
     }
   }
   try { fs.rmSync(chunksDir, { recursive: true, force: true }); } catch { /* ignore */ }
-  return { text: texts.join(''), segments };
+  return { text: texts.join('\n'), segments };
 }
 
 export interface AudioTranscribeResult {
@@ -404,7 +422,10 @@ export interface AudioTranscribeResult {
 }
 
 /** Download a generic audio file from any URL (with custom headers support) */
-function downloadGenericAudio(url: string, dest: string, headers?: Record<string, string>, redirects = 5): Promise<void> {
+async function downloadGenericAudio(url: string, dest: string, headers?: Record<string, string>, redirects = 5): Promise<void> {
+  // Second-order SSRF guard: the URL comes from extractors, every redirect hop
+  // is re-validated because each recursive call runs this check again.
+  await assertSafePublicUrl(url);
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const mod = parsed.protocol === 'https:' ? https : http;

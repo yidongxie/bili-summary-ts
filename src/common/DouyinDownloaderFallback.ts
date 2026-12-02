@@ -92,3 +92,13 @@ export async function downloadWithDouyinDownloader(url: string): Promise<DouyinF
     webpageUrl: url,
   };
 }
+
+/** Delete the downloaded media file and its per-video folder after use. */
+export function cleanupDouyinMedia(filePath: string): void {
+  try { fs.unlinkSync(filePath); } catch { /* ignore */ }
+  const outputDir = path.resolve(process.env.DOUYIN_DOWNLOADER_OUTPUT_DIR || path.resolve(process.cwd(), "data", "douyin-downloader", "Downloaded"));
+  const dir = path.resolve(path.dirname(filePath));
+  if (dir !== outputDir && dir.startsWith(outputDir + path.sep)) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}

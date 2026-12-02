@@ -103,6 +103,7 @@ async function followRedirect(url: string): Promise<string> {
         req.destroy();
       }
     );
+    req.on('timeout', () => { req.destroy(); resolve(url); });
     req.on('error', () => resolve(url));
   });
 }

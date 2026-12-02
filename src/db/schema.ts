@@ -152,6 +152,7 @@ export function createDb(dataDir: string): Database.Database {
       progress TEXT NOT NULL DEFAULT '',
       result_json TEXT NOT NULL DEFAULT '',
       error TEXT NOT NULL DEFAULT '',
+      charged INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -332,6 +333,13 @@ export function createDb(dataDir: string): Database.Database {
   try {
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_wechat_openid ON users(wechat_openid) WHERE wechat_openid IS NOT NULL");
   } catch { /* ignore */ }
+  // Partial unique index: email accounts must be unique, but legacy rows with
+  // an empty email (e.g. GitHub-only users) must not collide.
+  try {
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(email) WHERE email <> ''");
+  } catch (err: any) {
+    console.warn("[db] Cannot enforce unique user emails (existing duplicates?):", err?.message || err);
+  }
   // Backfill: WeChat openIds were historically stored as TEXT inside github_id.
   try {
     db.exec("UPDATE users SET wechat_openid = github_id WHERE typeof(github_id) = 'text' AND (wechat_openid IS NULL OR wechat_openid = '')");
@@ -379,6 +387,13 @@ export function createDb(dataDir: string): Database.Database {
   const haveTheme = new Set(themeCols.map((c) => c.name));
   if (!haveTheme.has("synthesis")) {
     db.exec("ALTER TABLE themes ADD COLUMN synthesis TEXT NOT NULL DEFAULT ''");
+  }
+
+  // Migration: summary_tasks.charged — lets quota refunds survive restarts.
+  const taskCols = db.prepare("PRAGMA table_info(summary_tasks)").all() as Array<{ name: string }>;
+  const haveTask = new Set(taskCols.map((c) => c.name));
+  if (!haveTask.has("charged")) {
+    db.exec("ALTER TABLE summary_tasks ADD COLUMN charged INTEGER NOT NULL DEFAULT 0");
   }
 
   // Optional FTS5 index. Some SQLite builds may not include FTS5, so startup must remain safe.

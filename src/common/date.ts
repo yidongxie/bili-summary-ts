@@ -10,6 +10,16 @@ export function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * Calendar date key ("YYYY-MM-DD") in a fixed timezone. Daily quotas follow
+ * China time regardless of the server's UTC clock (a UTC "day" would reset at
+ * 08:00 Beijing time).
+ */
+export function dateKeyTz(ms: number = Date.now(), timeZone: string = process.env.USAGE_TIMEZONE || "Asia/Shanghai"): string {
+  // en-CA formats as YYYY-MM-DD.
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+}
+
 /** Format seconds as "m:ss" or "h:mm:ss". */
 export function formatDuration(seconds: number): string {
   seconds = Number(seconds || 0);

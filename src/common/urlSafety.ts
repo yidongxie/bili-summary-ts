@@ -6,6 +6,20 @@
  * (10.x, 172.16-31.x, 192.168.x) are still allowed so self-hosted LLM endpoints
  * keep working.
  */
+/** Convert IPv4-mapped IPv6 host (::ffff:127.0.0.1 or ::ffff:7f00:1) to dotted IPv4. */
+function ipv4FromMapped(host: string): string | null {
+  const dotted = host.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
+  if (dotted) return dotted[1];
+  // Node's URL parser canonicalises [::ffff:127.0.0.1] to [::ffff:7f00:1].
+  const hex = host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+  if (hex) {
+    const hi = parseInt(hex[1], 16);
+    const lo = parseInt(hex[2], 16);
+    return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+  }
+  return null;
+}
+
 export function isSafeUpstreamUrl(rawUrl: string): boolean {
   let parsed: URL;
   try {
@@ -15,7 +29,8 @@ export function isSafeUpstreamUrl(rawUrl: string): boolean {
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
   // IPv6 hostnames keep their brackets in URL.hostname; strip them before matching.
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  let host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  host = ipv4FromMapped(host) || host;
   if (host === "localhost" || host === "0.0.0.0" || host === "::" || host === "::1") return false;
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
     const a = Number(host.split(".")[0]);
@@ -39,7 +54,8 @@ export function isPrivateEndpoint(rawUrl: string): boolean {
     return false;
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  let host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  host = ipv4FromMapped(host) || host;
   if (host === "localhost" || host === "::" || host === "::1") return true;
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
     const [a, b] = host.split(".").map(Number);
@@ -61,6 +77,8 @@ export function isPrivateEndpoint(rawUrl: string): boolean {
  */
 function isNonPublicHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  const mapped = ipv4FromMapped(h);
+  if (mapped) return isNonPublicHost(mapped);
   if (h === "localhost" || h === "::" || h === "::1" || h === "0.0.0.0" || h === "0") return true;
   if (h.endsWith(".local") || h.endsWith(".internal")) return true;
   // IPv4 literal

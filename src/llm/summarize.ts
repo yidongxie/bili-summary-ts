@@ -21,6 +21,19 @@ export interface LlmConfig {
 
 export type SummaryMode = "brief" | "detailed" | "timeline" | "knowledge";
 
+// Single input budget for every LLM call that consumes transcripts. Keep it
+// comfortably inside typical 32k-token context windows (CJK ≈ 1 char/token).
+const MAX_SUMMARY_INPUT_CHARS = Math.max(4000, parseInt(process.env.MAX_SUMMARY_INPUT_CHARS || "30000", 10));
+// Abort a streaming completion when the provider stops sending deltas.
+const STREAM_IDLE_TIMEOUT_MS = Math.max(15000, parseInt(process.env.LLM_STREAM_IDLE_TIMEOUT_MS || "120000", 10));
+
+function clampMiddle(text: string, max = MAX_SUMMARY_INPUT_CHARS): string {
+  if (text.length <= max) return text;
+  const head = Math.floor(max * 0.7);
+  const tail = max - head;
+  return text.slice(0, head) + "\n\n...[内容较长，中间部分已省略]...\n\n" + text.slice(-tail);
+}
+
 // ── Temperature ─────────────────────────────────────────────────────
 
 function temperatureForMode(mode: SummaryMode): number {
@@ -74,37 +87,55 @@ export async function chatCompletionStream(
   const url = `${config.baseUrl.replace(/\/+$/, "")}/chat/completions`;
   if (!isSafeUpstreamUrl(config.baseUrl)) throw new Error("不允许连接到该地址");
   const cleanApiKey = (config.apiKey || "").replace(/[\r\n\s]+/g, "").trim();
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${cleanApiKey}` },
-    body: JSON.stringify({ model: config.model, messages, temperature: 0.1, max_tokens: maxTokens, stream: true }),
-  });
-  if (!resp.ok || !resp.body) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() || "";
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data:")) continue;
-      const payload = trimmed.slice(5).trim();
-      if (payload === "[DONE]") continue;
-      try {
-        const json = JSON.parse(payload);
-        const delta = json.choices?.[0]?.delta?.content;
-        if (delta) onChunk(delta);
-      } catch {
-        // ignore malformed chunk
+
+  // Idle watchdog: reset on every chunk so a stalled stream fails fast instead
+  // of hanging the request (and the caller's task slot) forever.
+  const controller = new AbortController();
+  let idleTimer = setTimeout(() => controller.abort(), STREAM_IDLE_TIMEOUT_MS);
+  const bumpIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => controller.abort(), STREAM_IDLE_TIMEOUT_MS);
+  };
+  try {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cleanApiKey}` },
+      body: JSON.stringify({ model: config.model, messages, temperature: 0.1, max_tokens: maxTokens, stream: true }),
+      signal: controller.signal,
+    });
+    if (!resp.ok || !resp.body) {
+      const text = await resp.text().catch(() => resp.statusText);
+      throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      bumpIdle();
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop() || "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === "[DONE]") continue;
+        try {
+          const json = JSON.parse(payload);
+          const delta = json.choices?.[0]?.delta?.content;
+          if (delta) onChunk(delta);
+        } catch {
+          // ignore malformed chunk
+        }
       }
     }
+  } catch (err: any) {
+    if (err?.name === "AbortError") throw new Error("LLM 响应超时（长时间未收到数据）");
+    throw err;
+  } finally {
+    clearTimeout(idleTimer);
   }
 }
 
@@ -118,14 +149,13 @@ export async function summarizeText(
   segments?: Array<{ from: number; to?: number; content: string }>,
 ): Promise<string> {
   if (!text.trim()) return "视频没有可用的转写文本，无法总结。";
-  const maxInput = 16000;
-  let input = text.length > maxInput ? text.slice(0, maxInput) + "\n\n...[内容较长，已截断]" : text;
+  let input = clampMiddle(text);
 
   // Timeline mode needs real timestamps so the model can produce an accurate
   // timeline. When segment timestamps are available, feed those instead of the
   // plain transcript text.
   if (mode === "timeline" && segments?.length) {
-    input = formatTimelineSegments(segments);
+    input = clampMiddle(formatTimelineSegments(segments));
   }
 
   const systemPrompt = SUMMARIZE_SYSTEM_PROMPTS[mode] ?? SUMMARIZE_SYSTEM_PROMPTS.brief;
@@ -250,10 +280,12 @@ export async function generateChapters(
   config: LlmConfig,
   duration: number,
 ): Promise<Chapter[]> {
-  const text = segments
-    .filter((s) => s.content?.trim())
-    .map((s) => `[${Math.floor(s.from || 0)}-${Math.floor(s.to || s.from || 0)}] ${s.content.trim()}`)
-    .join("\n");
+  const text = clampMiddle(
+    segments
+      .filter((s) => s.content?.trim())
+      .map((s) => `[${Math.floor(s.from || 0)}-${Math.floor(s.to || s.from || 0)}] ${s.content.trim()}`)
+      .join("\n"),
+  );
   if (!text.trim()) return [];
   try {
     const raw = await chatCompletion(

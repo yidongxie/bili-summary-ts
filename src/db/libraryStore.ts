@@ -83,6 +83,16 @@ export interface LibraryQueryResult {
   tags: string[];
 }
 
+// Heavy columns (transcript/article, plus the JSON blob of subtitle segments)
+// are only needed by the detail endpoint and in-memory search. List reads skip
+// them so a page of 20 items doesn't drag megabytes through SQLite + JSON.
+const LEAN_LIST_COLUMNS =
+  "id, created_at, updated_at, title, author, duration, bvid, link, summary, subtitle_count, category, tags, notes, mode, pic, chapters_json";
+
+function stripHeavyFields(item: LibraryItem): LibraryItem {
+  return { ...item, transcript: "", article: "" };
+}
+
 export function queryLibrary(db: Database.Database, userId: number, options: LibraryQueryOptions = {}): LibraryQueryResult {
   const page = Math.max(1, Number(options.page || 1));
   const pageSize = Math.min(100, Math.max(1, Number(options.pageSize || 20)));
@@ -114,7 +124,7 @@ export function queryLibrary(db: Database.Database, userId: number, options: Lib
     const whereSql = where.join(" AND ");
     const total = (db.prepare(`SELECT COUNT(*) AS c FROM library_items WHERE ${whereSql}`).get(params) as { c: number }).c;
     const rows = db
-      .prepare(`SELECT * FROM library_items WHERE ${whereSql} ORDER BY ${sortToOrderBy(sort)} LIMIT @limit OFFSET @offset`)
+      .prepare(`SELECT ${LEAN_LIST_COLUMNS} FROM library_items WHERE ${whereSql} ORDER BY ${sortToOrderBy(sort)} LIMIT @limit OFFSET @offset`)
       .all({ ...params, limit: pageSize, offset: (page - 1) * pageSize }) as any[];
     return { items: rows.map(rowToItem), total, page, pageSize, categories, tags };
   }
@@ -136,7 +146,8 @@ export function queryLibrary(db: Database.Database, userId: number, options: Lib
   });
   const total = filtered.length;
   const start = (page - 1) * pageSize;
-  return { items: filtered.slice(start, start + pageSize), total, page, pageSize, categories, tags };
+  // Match-scoring needed the full text; the page payload doesn't.
+  return { items: filtered.slice(start, start + pageSize).map(stripHeavyFields), total, page, pageSize, categories, tags };
 }
 
 function sortToOrderBy(sort: string): string {
@@ -532,7 +543,7 @@ function rowToItem(row: any): LibraryItem {
     bvid: row.bvid,
     link: row.link,
     summary: row.summary,
-    transcript: row.transcript,
+    transcript: row.transcript || "",
     subtitle_count: row.subtitle_count,
     category: row.category,
     tags: parseTags(row.tags),

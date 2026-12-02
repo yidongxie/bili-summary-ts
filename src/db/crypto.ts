@@ -37,7 +37,13 @@ export function decrypt(ciphertext: string): string {
   try {
     return decipher.update(encrypted) + decipher.final("utf-8");
  } catch {
-   console.warn("[crypto] decrypt failed (data may be corrupted):", ciphertext.slice(0, 30));
+   // Almost always means ENCRYPTION_KEY changed (or the row is corrupted).
+   // Returning "" keeps the app usable; the loud log makes the root cause
+   // diagnosable instead of silently wiping every stored credential.
+   console.error(
+     "[crypto] decrypt failed — ENCRYPTION_KEY may have changed; stored secrets are unreadable:",
+     ciphertext.slice(0, 30)
+   );
    return "";
  }
 }

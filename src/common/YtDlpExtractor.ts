@@ -121,7 +121,9 @@ export async function extractVideoInfo(url: string, cookies?: string): Promise<V
 
     let stdout = "";
     try {
-      const result = await execFileAsync(ytDlpPath, args, { timeout: 60000 });
+      // Metadata JSON easily exceeds the 1MB default once formats/thumbnails
+      // are inlined, so allow up to 32MB.
+      const result = await execFileAsync(ytDlpPath, args, { timeout: 60000, maxBuffer: 32 * 1024 * 1024 });
       stdout = result.stdout;
     } finally {
       if (cookieFile) {
@@ -221,7 +223,7 @@ export async function extractVideoStreamUrl(url: string, cookies?: string): Prom
   args.push(url);
 
   try {
-    const { stdout } = await execFileAsync(ytDlpPath, args, { timeout: 60000 });
+    const { stdout } = await execFileAsync(ytDlpPath, args, { timeout: 60000, maxBuffer: 32 * 1024 * 1024 });
     const line = stdout.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//.test(s));
     return line || null;
   } catch (err: any) {

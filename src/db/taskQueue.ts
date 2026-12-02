@@ -11,8 +11,8 @@ import { summarizeText, suggestTags, generateChapters, SummaryMode } from "../ll
 import { enforceRateLimit } from "../common/rateLimit";
 import { isPrivateEndpoint, assertSafePublicUrl } from "../common/urlSafety";
 import { getDecryptedConfig } from "./configStore";
-import { downloadWithDouyinDownloader, isDouyinDownloaderAvailable } from "../common/DouyinDownloaderFallback";
-import { formatDuration } from "../common/date";
+import { downloadWithDouyinDownloader, isDouyinDownloaderAvailable, cleanupDouyinMedia } from "../common/DouyinDownloaderFallback";
+import { formatDuration, dateKeyTz } from "../common/date";
 import { extractSessdata, resolveVideoStreamUrl } from "../routes/download";
 import { getVisionConfig, extractKeyframes, analyzeFrames, cleanupFrames } from "../vision/analyze";
 
@@ -21,6 +21,7 @@ const MAX_SUBTITLE_CHARS = parseInt(process.env.MAX_SUBTITLE_CHARS || "60000", 1
 const MAX_CONCURRENT_TASKS = Math.max(1, parseInt(process.env.MAX_CONCURRENT_TASKS || "2", 10));
 const MAX_PENDING_TASKS_PER_USER = Math.max(1, parseInt(process.env.MAX_PENDING_TASKS_PER_USER || "5", 10));
 const MAX_MEDIA_DURATION_SECONDS = Math.max(60, parseInt(process.env.MAX_MEDIA_DURATION_SECONDS || "10800", 10));
+const TASK_TIMEOUT_MS = Math.max(60000, parseInt(process.env.TASK_TIMEOUT_MS || String(30 * 60 * 1000), 10));
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 
@@ -35,8 +36,10 @@ interface Task {
   createdAt: number;
   url: string;
   body: any;
-  res: Response | null; // SSE response to push to
+  // All live SSE connections for this task — multiple tabs may subscribe at once.
+  subscribers: Set<Response>;
   charged?: boolean; // whether this task consumed a daily-usage quota
+  cancelled?: boolean; // set by the cancel endpoint; pipeline aborts at next checkpoint
 }
 
 const tasks = new Map<string, Task>();
@@ -75,16 +78,18 @@ function loadPersistedTask(db: Database.Database, id: string): Task | null {
     userEmail: row.user_email,
     status: row.status,
     progress: row.progress,
+    charged: !!row.charged,
     result: row.result_json ? JSON.parse(row.result_json) : undefined,
     error: row.error || undefined,
     createdAt: row.created_at,
     url: "",
     body: {},
-    res: null,
+    subscribers: new Set(),
   };
 }
 
 function updateProgress(db: Database.Database, task: Task, progress: string) {
+  if (task.cancelled) throw new Error("任务已取消");
   task.progress = progress;
   // Narrow write: only progress and updated_at
   db.prepare("UPDATE summary_tasks SET progress = ?, updated_at = ? WHERE id = ?").run(progress, Date.now(), task.id);
@@ -100,6 +105,7 @@ function failTask(db: Database.Database, task: Task, error: string) {
 }
 
 function completeTask(db: Database.Database, task: Task, result: any) {
+  if (task.cancelled) return; // never resurrect a cancelled task
   task.status = "done";
   task.result = result;
   task.progress = "完成";
@@ -109,7 +115,7 @@ function completeTask(db: Database.Database, task: Task, result: any) {
   sendSSE(task, "complete", result);
 }
 
-function getOrCreateTaskId(db: Database.Database, userId: number, userEmail: string, url: string, body: any): string {
+function getOrCreateTaskId(db: Database.Database, userId: number, userEmail: string, url: string, body: any, charged: boolean): string {
   const id = crypto.randomUUID();
   const task: Task = {
     id,
@@ -120,7 +126,8 @@ function getOrCreateTaskId(db: Database.Database, userId: number, userEmail: str
     createdAt: Date.now(),
     url,
     body,
-    res: null,
+    subscribers: new Set(),
+    charged,
   };
   tasks.set(id, task);
   if (!userTasks.has(userId)) userTasks.set(userId, []);
@@ -135,8 +142,8 @@ function getOrCreateTaskId(db: Database.Database, userId: number, userEmail: str
   }
   list.push(id);
   db.prepare(
-    "INSERT INTO summary_tasks (id, user_id, user_email, status, progress, created_at, updated_at) VALUES (?, ?, ?, 'pending', '排队中…', ?, ?)"
-  ).run(id, userId, userEmail, task.createdAt, Date.now());
+    "INSERT INTO summary_tasks (id, user_id, user_email, status, progress, charged, created_at, updated_at) VALUES (?, ?, ?, 'pending', '排队中…', ?, ?, ?)"
+  ).run(id, userId, userEmail, charged ? 1 : 0, task.createdAt, Date.now());
   return id;
 }
 
@@ -150,7 +157,7 @@ function countActiveUserTasks(userId: number): number {
 
 function chargeDailyUsage(db: Database.Database, userId: number, userEmail: string): { ok: boolean; charged: boolean } {
   if (ADMIN_EMAIL && userEmail === ADMIN_EMAIL) return { ok: true, charged: false };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dateKeyTz();
   const row = db
     .prepare("SELECT summarize_count FROM daily_usage WHERE user_id = ? AND date = ?")
     .get(userId, today) as { summarize_count?: number } | undefined;
@@ -162,11 +169,13 @@ function chargeDailyUsage(db: Database.Database, userId: number, userEmail: stri
   return { ok: true, charged: true };
 }
 
-function refundDailyUsage(db: Database.Database, userId: number) {
-  const today = new Date().toISOString().slice(0, 10);
+function refundDailyUsage(db: Database.Database, userId: number, chargedAt: number) {
+  // Refund against the day the task was charged (derived from createdAt) so a
+  // cancel or restart that crosses midnight still hits the right row.
+  const date = dateKeyTz(chargedAt);
   db.prepare(
     `UPDATE daily_usage SET summarize_count = MAX(0, summarize_count - 1) WHERE user_id = ? AND date = ?`
-  ).run(userId, today);
+  ).run(userId, date);
 }
 
 function assertDurationWithinLimit(duration: number | undefined, label = "内容") {
@@ -176,12 +185,15 @@ function assertDurationWithinLimit(duration: number | undefined, label = "内容
 }
 
 function sendSSE(task: Task, event: string, data: any) {
-  if (!task.res) return;
-  if (task.res.writableEnded) { task.res = null; return; }
-  try {
-    task.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-  } catch {
-    // client disconnected
+  if (!task.subscribers.size) return;
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of [...task.subscribers]) {
+    if (res.writableEnded) { task.subscribers.delete(res); continue; }
+    try {
+      res.write(payload);
+    } catch {
+      task.subscribers.delete(res);
+    }
   }
 }
 
@@ -218,7 +230,7 @@ export function createTaskRouter(db: Database.Database): Router {
       "X-Accel-Buffering": "no",
     });
 
-    task.res = res;
+    task.subscribers.add(res);
 
     // Send current state
     sendSSE(task, "status", { status: task.status, progress: task.progress });
@@ -227,22 +239,23 @@ export function createTaskRouter(db: Database.Database): Router {
     if (task.status === "done" || task.status === "error") {
       if (task.status === "done") sendSSE(task, "complete", task.result);
       else sendSSE(task, "error", { error: task.error });
+      task.subscribers.delete(res);
       res.end();
-      task.res = null;
       return;
     }
 
-  const heartbeat = setInterval(() => {
-      if (!task.res || task.res.writableEnded) {
+    const heartbeat = setInterval(() => {
+      if (res.writableEnded) {
         clearInterval(heartbeat);
+        task.subscribers.delete(res);
         return;
       }
-      try { task.res.write(`: heartbeat\n\n`); } catch { clearInterval(heartbeat); }
+      try { res.write(`: heartbeat\n\n`); } catch { clearInterval(heartbeat); task.subscribers.delete(res); }
     }, 25000);
 
     req.on("close", () => {
       clearInterval(heartbeat);
-      task.res = null;
+      task.subscribers.delete(res);
     });
   });
 
@@ -269,6 +282,33 @@ export function createTaskRouter(db: Database.Database): Router {
     } else {
       res.json({ status: row?.status || "pending", progress: row?.progress || "处理中…" });
     }
+  });
+
+  // Cancel a pending/running task (also refunds the daily quota when charged)
+  router.post("/api/tasks/:id/cancel", (req: Request, res: Response) => {
+    const userId = req.user?.id;
+    if (!userId) { res.status(401).json({ success: false, error: "请先登录" }); return; }
+    let task = tasks.get(req.params.id);
+    if (!task) {
+      const persisted = loadPersistedTask(db, req.params.id);
+      if (persisted && persisted.userId === userId) task = persisted;
+    }
+    if (!task || task.userId !== userId) {
+      res.status(404).json({ success: false, error: "任务不存在" });
+      return;
+    }
+    if (task.status === "done" || task.status === "error") {
+      res.json({ success: true, status: task.status });
+      return;
+    }
+    task.cancelled = true;
+    if (task.status === "pending") {
+      const idx = queuedTaskIds.indexOf(task.id);
+      if (idx >= 0) queuedTaskIds.splice(idx, 1);
+    }
+    if (task.charged) refundDailyUsage(db, task.userId, task.createdAt);
+    failTask(db, task, "任务已取消");
+    res.json({ success: true });
   });
 
   // Submit task
@@ -312,9 +352,8 @@ export function submitSummaryTask(
   if (!charge.ok) {
     return { ok: false, error: `今日总结次数已达上限（${MAX_DAILY_SUMMARIES} 次）` };
   }
-  const taskId = getOrCreateTaskId(db, userId, userEmail, url, body);
+  const taskId = getOrCreateTaskId(db, userId, userEmail, url, body, charge.charged);
   const task = tasks.get(taskId)!;
-  task.charged = charge.charged;
   enqueueTask(db, task);
   return { ok: true, task_id: taskId };
 }
@@ -498,6 +537,8 @@ async function processXiaoyuzhou(
   if (!episode.audioUrl) {
     throw new Error("无法获取播客音频链接");
   }
+  // Second-order SSRF guard: the audio URL comes from a third-party page.
+  await assertSafePublicUrl(episode.audioUrl);
 
   updateProgress(db, task, "语音转写中…");
   const whisperResult = await transcribeAudioUrl(episode.audioUrl, whisperConfig);
@@ -604,6 +645,8 @@ async function processWithYtDlp(
   if (!videoInfo.audioUrl) {
     throw new Error(`无法获取 ${getPlatformName(videoInfo.platform)} 视频音频链接，请尝试其他平台或稍后重试`);
   }
+  // Second-order SSRF guard: extractor output may point anywhere.
+  await assertSafePublicUrl(videoInfo.audioUrl);
 
   updateProgress(db, task, "语音转写中…");
   const whisperResult = await transcribeAudioUrl(videoInfo.audioUrl, whisperConfig);
@@ -706,7 +749,8 @@ async function processWithYtDlp(
       title: videoInfo.title,
       author: videoInfo.author,
       duration: videoInfo.duration || 0,
-      bvid: videoInfo.audioUrl,
+      // Never expose the signed upstream audio URL (or any server path) as bvid.
+      bvid: "",
       link: videoInfo.webpageUrl,
       pic: videoInfo.coverUrl,
     },
@@ -733,78 +777,84 @@ async function processWithDouyinDownloader(
 
   updateProgress(db, task, "抖音专用解析中…");
   const media = await downloadWithDouyinDownloader(url);
+  try {
+    updateProgress(db, task, "语音转写中…");
+    const whisperResult = await transcribeLocalMedia(media.filePath, whisperConfig);
+    const subtitles = whisperResult.segments?.length
+      ? whisperResult.segments
+      : whisperResult.text ? [{ from: 0, to: 0, content: whisperResult.text }] : [];
+    if (!subtitles.length) throw new Error("未能获取转写内容，请稍后重试");
 
-  updateProgress(db, task, "语音转写中…");
-  const whisperResult = await transcribeLocalMedia(media.filePath, whisperConfig);
-  const subtitles = whisperResult.segments?.length
-    ? whisperResult.segments
-    : whisperResult.text ? [{ from: 0, to: 0, content: whisperResult.text }] : [];
-  if (!subtitles.length) throw new Error("未能获取转写内容，请稍后重试");
-
-  let transcript = segmentsToParagraphs(subtitles).map((p: any) => p.content).join("\n\n");
-  let transcriptTruncated = false;
-  const originalTranscriptLength = transcript.length;
-  if (transcript.length > MAX_SUBTITLE_CHARS) {
-    transcriptTruncated = true;
-    const head = Math.floor(MAX_SUBTITLE_CHARS * 0.7);
-    const tail = MAX_SUBTITLE_CHARS - head;
-    transcript = transcript.slice(0, head) + `\n\n[内容过长，中间部分已省略 / Content truncated, middle omitted]\n\n` + transcript.slice(-tail);
-    updateProgress(db, task, `内容过长（${originalTranscriptLength} 字），已自动截取前后共 ${MAX_SUBTITLE_CHARS} 字进行总结…`);
-  }
-
-  updateProgress(db, task, "AI 总结中…");
-  let summary = await summarizeText(transcript, llmConfig, mode, {
-    title: media.title,
-    author: media.author,
-    duration: '未知',
-  }, subtitles);
-
-  // Visual understanding (opt-in) from the locally-downloaded douyin file.
-  const visionConfig = getVisionConfig(db, task.userId);
-  if (visionConfig && media.filePath) {
-    try {
-      updateProgress(db, task, "分析视频画面…");
-      const frames = await extractKeyframes(media.filePath, 0, 5);
-      try {
-        const visual = await analyzeFrames(frames, visionConfig, { title: media.title, author: media.author });
-        if (visual.trim()) summary += `\n\n## 画面内容\n${visual.trim()}`;
-      } finally {
-        cleanupFrames(frames);
-      }
-    } catch (err: any) {
-      console.warn("[vision] analyze failed:", err?.message || err);
+    let transcript = segmentsToParagraphs(subtitles).map((p: any) => p.content).join("\n\n");
+    let transcriptTruncated = false;
+    const originalTranscriptLength = transcript.length;
+    if (transcript.length > MAX_SUBTITLE_CHARS) {
+      transcriptTruncated = true;
+      const head = Math.floor(MAX_SUBTITLE_CHARS * 0.7);
+      const tail = MAX_SUBTITLE_CHARS - head;
+      transcript = transcript.slice(0, head) + `\n\n[内容过长，中间部分已省略 / Content truncated, middle omitted]\n\n` + transcript.slice(-tail);
+      updateProgress(db, task, `内容过长（${originalTranscriptLength} 字），已自动截取前后共 ${MAX_SUBTITLE_CHARS} 字进行总结…`);
     }
-  }
 
-  if (transcriptTruncated) summary += `\n\n> 内容过长（${originalTranscriptLength} 字），本总结基于截取后的 ${MAX_SUBTITLE_CHARS} 字内容生成。`;
-
-  updateProgress(db, task, "生成标签…");
-  const suggestedTags = await suggestTags(media.title, media.author, summary, llmConfig);
-  const subtitleSegments = subtitles
-    .filter((seg: any) => seg.content?.trim())
-    .map((seg: any) => ({ from: seg.from, to: seg.to, content: seg.content.trim() }));
-
-  const chapters = await generateChapters(subtitles, llmConfig, 0);
-
-  return {
-    type: "douyin" as const,
-    video: {
+    updateProgress(db, task, "AI 总结中…");
+    let summary = await summarizeText(transcript, llmConfig, mode, {
       title: media.title,
       author: media.author,
-      duration: 0,
-      bvid: media.filePath,
-      link: media.webpageUrl,
-      pic: "",
-    },
-    subtitle_count: subtitles.length,
-    transcript_source: "whisper" as const,
-    subtitle_segments: subtitleSegments,
-    chapters,
-    transcript,
-    summary,
-    mode,
-    suggested_tags: suggestedTags,
-  };
+      duration: '未知',
+    }, subtitles);
+
+    // Visual understanding (opt-in) from the locally-downloaded douyin file.
+    const visionConfig = getVisionConfig(db, task.userId);
+    if (visionConfig && media.filePath) {
+      try {
+        updateProgress(db, task, "分析视频画面…");
+        const frames = await extractKeyframes(media.filePath, 0, 5);
+        try {
+          const visual = await analyzeFrames(frames, visionConfig, { title: media.title, author: media.author });
+          if (visual.trim()) summary += `\n\n## 画面内容\n${visual.trim()}`;
+        } finally {
+          cleanupFrames(frames);
+        }
+      } catch (err: any) {
+        console.warn("[vision] analyze failed:", err?.message || err);
+      }
+    }
+
+    if (transcriptTruncated) summary += `\n\n> 内容过长（${originalTranscriptLength} 字），本总结基于截取后的 ${MAX_SUBTITLE_CHARS} 字内容生成。`;
+
+    updateProgress(db, task, "生成标签…");
+    const suggestedTags = await suggestTags(media.title, media.author, summary, llmConfig);
+    const subtitleSegments = subtitles
+      .filter((seg: any) => seg.content?.trim())
+      .map((seg: any) => ({ from: seg.from, to: seg.to, content: seg.content.trim() }));
+
+    const chapters = await generateChapters(subtitles, llmConfig, 0);
+
+    return {
+      type: "douyin" as const,
+      video: {
+        title: media.title,
+        author: media.author,
+        duration: 0,
+        // Never expose server-local paths (or signed media URLs) as bvid.
+        bvid: "",
+        link: media.webpageUrl,
+        pic: "",
+      },
+      subtitle_count: subtitles.length,
+      transcript_source: "whisper" as const,
+      subtitle_segments: subtitleSegments,
+      chapters,
+      transcript,
+      summary,
+      mode,
+      suggested_tags: suggestedTags,
+    };
+  } finally {
+    // The downloaded file can be large; remove it and its per-video folder
+    // whether the pipeline succeeded or not.
+    cleanupDouyinMedia(media.filePath);
+  }
 }
 
 async function runTask(
@@ -818,7 +868,49 @@ async function runTask(
     db.prepare("UPDATE summary_tasks SET status = 'running', updated_at = ? WHERE id = ?").run(Date.now(), task.id);
     updateProgress(db, task, "获取信息…");
 
-    const config = getDecryptedConfig(db, task.userId);
+    // Watchdog: a hung upstream (ffmpeg, socket, LLM stream) must never pin a
+    // task slot forever. The underlying pipeline is not abortable mid-flight,
+    // so on timeout we mark the task failed and let the orphan settle silently.
+    let timer: NodeJS.Timeout | undefined;
+    const watchdog = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`任务超时（超过 ${Math.round(TASK_TIMEOUT_MS / 60000)} 分钟），已自动终止`)),
+        TASK_TIMEOUT_MS,
+      );
+      timer.unref?.();
+    });
+    try {
+      const result = await Promise.race([processTask(db, task, url, body), watchdog]);
+      if (!task.cancelled) completeTask(db, task, result);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch (err: any) {
+    console.error("[task]", err);
+    // When cancelled, the cancel endpoint already set the terminal state.
+    if (!task.cancelled) {
+      if (task.charged) refundDailyUsage(db, task.userId, task.createdAt);
+      failTask(db, task, err.message || String(err));
+    }
+  } finally {
+    // If SSE subscribers are still connected, close every one of them.
+    setTimeout(() => {
+      for (const res of [...task.subscribers]) {
+        try { res.end(); } catch { /* ignore */ }
+        task.subscribers.delete(res);
+      }
+    }, 500);
+  }
+}
+
+async function processTask(
+  db: Database.Database,
+  task: Task,
+  url: string,
+  body: any
+): Promise<any> {
+  if (task.cancelled) throw new Error("任务已取消");
+  const config = getDecryptedConfig(db, task.userId);
     let apiKey = String(body.api_key || config.api_key || "").trim();
     let model = String(body.model || config.deepseek_model || "deepseek-v4-flash").trim();
     let baseUrl = String(body.base_url || config.deepseek_base_url || "https://api.deepseek.com/v1").trim();
@@ -894,18 +986,5 @@ async function runTask(
       result = await processBilibili(db, task, cleanedUrl, whisperConfig, llmConfig, mode);
     }
 
-    completeTask(db, task, result);
-  } catch (err: any) {
-    console.error("[task]", err);
-    if (task.charged) refundDailyUsage(db, task.userId);
-    failTask(db, task, err.message || String(err));
-  } finally {
-    // If SSE still connected, close
-    setTimeout(() => {
-      if (task.res) {
-        try { task.res.end(); } catch {}
-        task.res = null;
-      }
-    }, 500);
-  }
+    return result;
 }

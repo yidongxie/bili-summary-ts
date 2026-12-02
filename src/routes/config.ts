@@ -2,8 +2,23 @@ import { Router, Request, Response } from "express";
 import Database from "better-sqlite3";
 import { getPublicConfig, getDecryptedConfig, saveConfig as saveUserConfig, generateApiToken, getApiToken } from "../db/configStore";
 import { isSafeUpstreamUrl } from "./utils";
-import { isSafePublicHttpUrl } from "../common/urlSafety";
+import { isSafePublicHttpUrl, assertSafePublicUrl } from "../common/urlSafety";
 import { enforceRateLimit } from "../common/rateLimit";
+
+// Connection tests are a classic SSRF primitive: they hit a user-supplied URL
+// server-side and echo part of the response back. Admins may point at LAN /
+// self-hosted endpoints (that's a supported feature); everyone else must use
+// a public host, DNS-checked, and redirects are never followed.
+async function endpointUrlAllowed(rawUrl: string, isAdmin: boolean): Promise<boolean> {
+  if (isAdmin) return isSafeUpstreamUrl(rawUrl);
+  if (!isSafePublicHttpUrl(rawUrl)) return false;
+  try {
+    await assertSafePublicUrl(rawUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function requireUser(req: Request, res: Response): number | null {
   const user = req.user;
@@ -95,7 +110,7 @@ export function createConfigRouter(db: Database.Database): Router {
     const baseUrl = String(req.body.base_url || config.deepseek_base_url || "https://api.deepseek.com/v1").replace(/\/+$/, "");
     const model = String(req.body.model || config.deepseek_model || "deepseek-v4-flash").trim();
     if (!apiKey) { res.status(400).json({ success: false, error: "请先填写 DeepSeek API Key" }); return; }
-    if (!isSafeUpstreamUrl(baseUrl)) { res.status(400).json({ success: false, error: "不允许连接到该地址" }); return; }
+    if (!(await endpointUrlAllowed(baseUrl, !!req.user?.is_admin))) { res.status(400).json({ success: false, error: "不允许连接到该地址" }); return; }
 
     try {
       const r = await fetch(baseUrl + "/chat/completions", {
@@ -103,6 +118,7 @@ export function createConfigRouter(db: Database.Database): Router {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 8 }),
         signal: AbortSignal.timeout(30000),
+        redirect: "manual",
       });
       if (!r.ok) {
         const text = await r.text().catch(() => r.statusText);
@@ -124,10 +140,10 @@ export function createConfigRouter(db: Database.Database): Router {
     const apiKey = String(req.body.whisper_api_key || config.whisper_api_key || "").trim();
     const baseUrl = String(req.body.whisper_base_url || config.whisper_base_url || "https://api.siliconflow.cn/v1").replace(/\/+$/, "");
     if (!apiKey) { res.status(400).json({ success: false, error: "请先填写 Whisper API Key" }); return; }
-    if (!isSafeUpstreamUrl(baseUrl)) { res.status(400).json({ success: false, error: "不允许连接到该地址" }); return; }
+    if (!(await endpointUrlAllowed(baseUrl, !!req.user?.is_admin))) { res.status(400).json({ success: false, error: "不允许连接到该地址" }); return; }
 
     try {
-      const r = await fetch(baseUrl + "/models", { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(30000) });
+      const r = await fetch(baseUrl + "/models", { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(30000), redirect: "manual" });
       if (!r.ok) {
         const text = await r.text().catch(() => r.statusText);
         res.status(400).json({ success: false, error: `连接失败 (${r.status}): ${text.slice(0, 200)}` });

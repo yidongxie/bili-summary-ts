@@ -83,6 +83,29 @@ async function main() {
     process.env.ENCRYPTION_KEY = key;
   }
 
+  // Same treatment for SESSION_SECRET (kept in its own file): without it
+  // index.ts generates a random one per process, logging every user out on
+  // each restart.
+  if (!process.env.SESSION_SECRET) {
+    const sessionSecretFile = path.join(process.cwd(), "data", ".bilistudy-session-secret");
+    let secret = "";
+    try {
+      if (fs.existsSync(sessionSecretFile)) secret = fs.readFileSync(sessionSecretFile, "utf-8").trim();
+    } catch {
+      secret = "";
+    }
+    if (!secret) {
+      secret = crypto.randomBytes(32).toString("hex");
+      try {
+        fs.mkdirSync(path.dirname(sessionSecretFile), { recursive: true });
+        fs.writeFileSync(sessionSecretFile, secret, { mode: 0o600 });
+      } catch (err: any) {
+        console.warn("[launcher] Unable to persist SESSION_SECRET:", err?.message || err);
+      }
+    }
+    process.env.SESSION_SECRET = secret;
+  }
+
   await startServer(HOST, port);
 
   const healthUrl = `http://${HOST}:${port}/health`;

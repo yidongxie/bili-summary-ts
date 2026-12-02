@@ -46,13 +46,21 @@ function resolveFfmpeg(): string {
   return "ffmpeg";
 }
 
-function runFfmpeg(args: string[]): Promise<void> {
+const FFMPEG_TIMEOUT_MS = Math.max(60000, parseInt(process.env.FFMPEG_TIMEOUT_MS || String(5 * 60 * 1000), 10));
+
+function runFfmpeg(args: string[], timeoutMs = FFMPEG_TIMEOUT_MS): Promise<void> {
   return new Promise((resolve, reject) => {
     const p = spawn(resolveFfmpeg(), args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
+    const timer = setTimeout(() => {
+      try { p.kill("SIGKILL"); } catch { /* already gone */ }
+      reject(new Error(`ffmpeg timeout after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+    timer.unref?.();
     p.stderr.on("data", (c) => { stderr += c.toString(); });
-    p.on("error", (e) => reject(new Error(`ffmpeg spawn: ${e.message}`)));
+    p.on("error", (e) => { clearTimeout(timer); reject(new Error(`ffmpeg spawn: ${e.message}`)); });
     p.on("close", (code) => {
+      clearTimeout(timer);
       if (code === 0) resolve();
       else reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(-400)}`));
     });
@@ -80,9 +88,18 @@ export async function extractKeyframes(
   const dur = Math.max(1, Number(duration) || 0);
   // Unknown duration → sample one frame every 15s; otherwise spread evenly.
   const fps = duration && duration > 1 ? n / dur : 1 / 15;
+  // Remote inputs get an I/O timeout so a stalled CDN cannot hang ffmpeg.
+  if (/^https?:\/\//i.test(videoUrl)) {
+    args.push("-rw_timeout", "15000000");
+  }
   args.push("-i", videoUrl, "-vf", `fps=${fps}`, "-frames:v", String(n), "-q:v", "3", pattern);
   await runFfmpeg(args);
-  return fs.readdirSync(tmpDir).filter((f) => /\.jpe?g$/.test(f)).sort().map((f) => path.join(tmpDir, f));
+  const frames = fs.readdirSync(tmpDir).filter((f) => /\.jpe?g$/.test(f)).sort().map((f) => path.join(tmpDir, f));
+  if (!frames.length) {
+    // No frames extracted — clean up now so empty temp dirs don't pile up.
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+  return frames;
 }
 
 export function cleanupFrames(frames: string[]): void {

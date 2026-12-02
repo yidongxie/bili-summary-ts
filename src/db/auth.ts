@@ -98,18 +98,30 @@ export function createAuthRouter(db: Database.Database): Router {
         return;
       }
 
-      const info = db.prepare("INSERT INTO users (email, display_name) VALUES (?, ?)").run(email, displayName);
-      const userId = info.lastInsertRowid as number;
-
       // Use negative hash of email as github_id placeholder for email users
       const buf = crypto.createHash("md5").update(email).digest();
       const negId = -Math.abs(buf.readInt32BE(0));
-      db.prepare("UPDATE users SET github_id = ? WHERE id = ?").run(negId, userId);
-      db.prepare("INSERT OR IGNORE INTO user_configs (user_id) VALUES (?)").run(userId);
-       db.prepare("UPDATE user_configs SET password_hash = ? WHERE user_id = ?").run(
-         hashPassword(password),
-         userId
-       );
+      const passwordHash = hashPassword(password);
+
+      // One transaction so a failure can't leave a half-created account
+      // (user row without password/config). The unique email index makes the
+      // check-then-insert race-safe: a concurrent duplicate throws here.
+      let userId: number;
+      try {
+        userId = db.transaction(() => {
+          const info = db.prepare("INSERT INTO users (email, display_name, github_id) VALUES (?, ?, ?)").run(email, displayName, negId);
+          const id = Number(info.lastInsertRowid);
+          db.prepare("INSERT OR IGNORE INTO user_configs (user_id) VALUES (?)").run(id);
+          db.prepare("UPDATE user_configs SET password_hash = ? WHERE user_id = ?").run(passwordHash, id);
+          return id;
+        })();
+      } catch (err: any) {
+        if (/UNIQUE/i.test(String(err?.message || ""))) {
+          res.status(409).json({ success: false, error: "该邮箱已注册" });
+          return;
+        }
+        throw err;
+      }
 
       createSession(db, req, res, userId, () => {
         const user = db.prepare("SELECT id, email, display_name, created_at, is_admin FROM users WHERE id = ?").get(userId) as any;
@@ -204,6 +216,7 @@ export function createAuthRouter(db: Database.Database): Router {
   // ── WeChat mini-program login ──────────────────────────────────────
   router.post("/api/auth/wechat", (req: Request, res: Response) => {
     try {
+      if (!enforceRateLimit(req, res, "wechat", 20, 10 * 60 * 1000)) return;
       const code = String(req.body.code || "").trim();
       const displayName = String(req.body.display_name || "").trim() || undefined;
 
@@ -252,7 +265,7 @@ export function createAuthRouter(db: Database.Database): Router {
             // Create new user bound to this WeChat openId
             const info = db.prepare("INSERT INTO users (wechat_openid, email, display_name) VALUES (?, ?, ?)").run(
               openId,
-              `wechat_${openId.slice(0, 8)}@bilistudy.local`,
+              `wechat_${openId}@bilistudy.local`,
               displayName || `微信用户${openId.slice(-4)}`,
             );
             const userId = info.lastInsertRowid as number;

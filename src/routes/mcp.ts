@@ -15,6 +15,7 @@ import { chatCompletion } from "../llm/summarize";
 import { ASK_SYSTEM_PROMPT } from "../llm/prompts";
 import { formatDuration } from "../common/date";
 import { submitSummaryTask, getSummaryTask } from "../db/taskQueue";
+import { consumeRateLimit } from "../common/rateLimit";
 
 const MCP_VERSION = "2024-11-05";
 const SERVER_NAME = "bilistudy";
@@ -300,6 +301,15 @@ export function createMcpRouter(db: Database.Database): Router {
           res.json({ jsonrpc: "2.0", id, result: { tools: toolDefs } });
           return;
         case "tools/call": {
+          const gate = consumeRateLimit(`mcp-tools:${userId}`, 120, 10 * 60 * 1000);
+          if (!gate.allowed) {
+            res.json({
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32002, message: `请求过于频繁，请 ${Math.ceil((gate.resetAt - Date.now()) / 1000)} 秒后重试` },
+            });
+            return;
+          }
           const name = String(body?.params?.name || "");
           const args = (body?.params?.arguments || {}) as Record<string, unknown>;
           const result = await runTool(db, userId, name, args);

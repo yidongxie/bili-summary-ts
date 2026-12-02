@@ -1,5 +1,10 @@
 /** BiliStudy V2 �C main server entry point */
 
+// Must be imported before any router registration: patches Express 4 so
+// rejected promises from async handlers reach the error middleware instead of
+// crashing the process (Node exits on unhandled rejections).
+import "express-async-errors";
+
 import path from "path";
 import crypto from "crypto";
 import express, { Request, Response, NextFunction } from "express";
@@ -8,7 +13,7 @@ import compression from "compression";
 import { createDb } from "./db/schema";
 import { createAuthRouter } from "./db/auth";
 import { createTaskRouter } from "./db/taskQueue";
-import { runStartupMaintenance } from "./db/maintenance";
+import { runStartupMaintenance, scheduleMaintenance } from "./db/maintenance";
 import { createApiRouter } from "./routes/api";
 
 const HOST = process.env.HOST || "0.0.0.0";
@@ -65,7 +70,7 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "img-src 'self' data: https:",
       "font-src 'self' data: https://fonts.gstatic.com",
-      "frame-src https://player.bilibili.com",
+      "frame-src https://player.bilibili.com https://www.youtube.com https://www.youtube-nocookie.com",
       "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
@@ -121,6 +126,7 @@ app.use("/api", (req: Request, res: Response, next: NextFunction) => {
 const dataDir = path.resolve(__dirname, "..", "data");
 const db = createDb(dataDir);
 runStartupMaintenance(db);
+scheduleMaintenance(db);
 
 // Attach the authenticated user (if any) to req.user for downstream routes.
 // All API handlers read `req.user`, so this middleware must run before any
@@ -245,6 +251,25 @@ app.use((_req: any, res: any, next: any) => {
   } else {
     next();
   }
+});
+
+// ── Final error handler ─────────────────────────────────────────────
+// express-async-errors forwards rejected promises from async route handlers
+// here; without it a single failing request could take the whole process down.
+app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+  console.error("[express-error]", req.method, req.path, err);
+  if (res.headersSent) return;
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  res.status(status).json({ success: false, error: status === 500 ? "服务器内部错误" : err.message || "请求失败" });
+});
+
+// Last-resort guards: log unexpected rejections/exceptions instead of letting
+// Node terminate mid-flight (tasks already complete inside their own try/catch).
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection]", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[uncaughtException]", err);
 });
 
 export function startServer(host?: string, port?: number): Promise<string> {

@@ -11,6 +11,7 @@ import {
   saveQuiz, getQuiz, submitQuiz,
 } from "../db/learningStore";
 import { QUIZ_SYSTEM_PROMPT, buildQuizUserPrompt } from "../llm/prompts";
+import { enforceRateLimit } from "../common/rateLimit";
 
 function requireUser(req: Request, res: Response): number | null {
   const user = req.user;
@@ -111,6 +112,7 @@ export function createLearningRouter(db: Database.Database): Router {
   router.post("/api/quizzes/generate", async (req: Request, res: Response) => {
     const userId = requireUser(req, res);
     if (!userId) return;
+    if (!enforceRateLimit(req, res, "quiz-generate", 20, 60 * 60 * 1000, String(userId))) return;
     const item = findLibraryItem(db, userId, String(req.body.library_item_id || ""));
     if (!item) { res.status(404).json({ success: false, error: "未找到收藏" }); return; }
     const llm = getLlmConfigWithFallback(db, userId);
