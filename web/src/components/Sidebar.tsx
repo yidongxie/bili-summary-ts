@@ -1,5 +1,5 @@
-import React from 'react';
-import { Library, FileText, Settings, User, Zap, GraduationCap, MessageCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Library, FileText, Settings, User, GraduationCap, MessageCircle, LogOut, ShieldCheck } from 'lucide-react';
 import type { CurrentUser } from '@/lib/api';
 import { LogoMark } from './AmbientBackdrop';
 
@@ -18,17 +18,46 @@ interface SidebarProps {
   onChange: (key: NavKey) => void;
   user: CurrentUser | null;
   onUserClick: () => void;
+  onLogout: () => void;
 }
 
-export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onUserClick }: SidebarProps) {
+export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onUserClick, onLogout }: SidebarProps) {
   const isAdmin = !!user?.is_admin;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const userAreaRef = useRef<HTMLDivElement>(null);
+
   const items = isAdmin
     ? [
         ...BASE_ITEMS.filter((i) => i.key !== 'settings'),
-        { key: 'admin' as NavKey, icon: Settings, label: '管理后台', sub: 'Admin' },
+        { key: 'admin' as NavKey, icon: ShieldCheck, label: '管理后台', sub: 'Admin' },
         BASE_ITEMS.find((i) => i.key === 'settings')!,
       ]
     : BASE_ITEMS;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!userAreaRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  function handleUserButton() {
+    if (!user) {
+      onUserClick();
+      return;
+    }
+    setMenuOpen((v) => !v);
+  }
+
   return (
     <aside
       className="flex flex-col py-5 px-3 gap-1 border-r shrink-0"
@@ -40,7 +69,7 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
     >
       <button
         type="button"
-        className="mb-5 flex items-center gap-3 px-2 text-left"
+        className="mb-5 flex items-center gap-3 px-2 text-left rounded-md"
         onClick={() => onChange('home')}
         title="BiliStudy"
       >
@@ -58,6 +87,7 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
           <button
             key={item.key}
             type="button"
+            aria-current={isActive ? 'page' : undefined}
             onClick={() => onChange(item.key)}
             className="relative flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors duration-150 text-left"
             style={{
@@ -77,23 +107,67 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
 
       <div className="flex-1" />
 
-      <button
-        type="button"
-        onClick={onUserClick}
-        className="flex items-center gap-3 rounded-md px-3 py-2 text-left"
-        title={user ? user.display_name || user.email : '登录'}
-        style={{ background: 'var(--surface)', border: '1px solid var(--hairline)' }}
-      >
-        <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)', color: 'var(--ink)' }}>
-          {user ? <span className="text-xs font-semibold">{(user.display_name || user.email).slice(0, 1).toUpperCase()}</span> : <User className="w-4 h-4" />}
-        </div>
-        <div className="min-w-0">
-          <div className="text-xs font-medium truncate" style={{ color: 'var(--ink)' }}>{user ? user.display_name || user.email : '注册 / 登录'}</div>
-          <div className="text-[11px]" style={{ color: 'var(--stone)' }}>{user ? '点击退出' : '点击登录'}</div>
-        </div>
-      </button>
+      <div ref={userAreaRef} className="relative">
+        {menuOpen && user && (
+          <div
+            role="menu"
+            aria-label="账户菜单"
+            className="dialog-card absolute left-0 right-0 bottom-full mb-2 rounded-lg p-1"
+            style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setMenuOpen(false); onChange('settings'); }}
+              className="flex items-center gap-2 w-full px-3 py-2 rounded-md text-sm text-left transition-colors hover:bg-[var(--surface)]"
+              style={{ color: 'var(--ink)' }}
+            >
+              <Settings className="w-3.5 h-3.5" style={{ color: 'var(--steel)' }} />
+              设置
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setMenuOpen(false); onChange('admin'); }}
+                className="flex items-center gap-2 w-full px-3 py-2 rounded-md text-sm text-left transition-colors hover:bg-[var(--surface)]"
+                style={{ color: 'var(--ink)' }}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" style={{ color: 'var(--steel)' }} />
+                管理后台
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setMenuOpen(false); onLogout(); }}
+              className="flex items-center gap-2 w-full px-3 py-2 rounded-md text-sm text-left transition-colors hover:bg-[var(--surface)]"
+              style={{ color: 'var(--brand-error)' }}
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              退出登录
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleUserButton}
+          aria-haspopup={user ? 'menu' : undefined}
+          aria-expanded={user ? menuOpen : undefined}
+          className="flex items-center gap-3 rounded-md px-3 py-2 text-left w-full"
+          title={user ? user.display_name || user.email : '登录'}
+          style={{ background: 'var(--surface)', border: '1px solid var(--hairline)' }}
+        >
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)', color: 'var(--ink)' }}>
+            {user ? <span className="text-xs font-semibold">{(user.display_name || user.email).slice(0, 1).toUpperCase()}</span> : <User className="w-4 h-4" />}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-medium truncate" style={{ color: 'var(--ink)' }}>{user ? user.display_name || user.email : '注册 / 登录'}</div>
+            <div className="text-[11px]" style={{ color: 'var(--stone)' }}>{user ? '账户与设置' : '点击登录'}</div>
+          </div>
+        </button>
+      </div>
     </aside>
   );
 });
-
-export { Zap };

@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
-import { Library, FileText, Settings, User, GraduationCap, MessageCircle } from 'lucide-react';
+import { Home as HomeIcon, Library, Settings, User, GraduationCap, MessageCircle, ShieldCheck } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
 import { Sidebar, type NavKey } from './components/Sidebar';
 import { TopNav } from './components/TopNav';
 import { GlobalSearch } from './components/GlobalSearch';
 import { LoginOverlay } from './components/LoginOverlay';
-import { Toast, type ToastState } from './components/Toast';
+import { ToastStack, type ToastItem } from './components/Toast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import type { SummaryMode } from './pages/HomePage';
 
@@ -52,11 +52,20 @@ function viewToHash(view: View): string | null {
   }
 }
 
+/** Decode a URI component without throwing on malformed input (bad hashes must not white-screen). */
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /** Parse a URL hash back into a view (used on load + hashchange for back/forward). */
 function hashToView(hash: string): View | null {
   const path = (hash || '').replace(/^#/, '').split('?')[0];
   const itemMatch = path.match(/^\/item\/(.+)$/);
-  if (itemMatch) return { kind: 'library', openId: decodeURIComponent(itemMatch[1]) };
+  if (itemMatch) return { kind: 'library', openId: safeDecodeURIComponent(itemMatch[1]) };
   switch (path) {
     case '': case '/': return { kind: 'home' };
     case '/library': return { kind: 'library' };
@@ -136,11 +145,9 @@ function parseTranscriptToSegments(text: string): SubtitleSegment[] | undefined 
 
 function PageLoader() {
   return (
-    <div className="flex items-center justify-center py-24">
-      <div
-        className="w-6 h-6 rounded-full border-2 animate-spin"
-        style={{ borderColor: 'var(--hairline)', borderTopColor: 'var(--brand-green)' }}
-      />
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <img src="/brand-icon.svg" alt="" className="w-8 h-8 rounded-lg animate-pulse" />
+      <div className="text-xs" style={{ color: 'var(--stone)' }}>加载中…</div>
     </div>
   );
 }
@@ -151,12 +158,17 @@ export default function App() {
   const [view, setView] = useState<View>(() => hashToView(window.location.hash) || { kind: 'home' });
   const [loginOpen, setLoginOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [toast, setToast] = useState<ToastState>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [refreshKey, setRefreshKey] = useState(0); // bumps to force HomePage / FavoritesPage to reload
   const pendingSubmitRef = useRef<{ url: string; mode: SummaryMode } | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
+  // Toast queue: keep the most recent 3 so rapid messages don't overwrite each other.
   const showToast = useCallback((msg: string, type: 'ok' | 'error' | 'info') => {
-    setToast({ id: Date.now(), msg, type });
+    setToasts((prev) => [...prev.slice(-2), { id: Date.now() + Math.random(), msg, type }]);
+  }, []);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   // Initial bootstrap.
@@ -184,6 +196,12 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  // Reset the content scroll position whenever the top-level view changes so a
+  // new page never opens halfway down.
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [view.kind]);
 
   // ⌘K / Ctrl+K opens global search anywhere in the app.
   useEffect(() => {
@@ -220,6 +238,14 @@ export default function App() {
               : 'home',
   [view.kind]);
 
+  // Stable identity of the currently opened result. Used as the React key on
+  // the ResultPage subtree so switching items (related videos, citations,
+  // library entries) fully remounts it — no stale article/rewrite/translation/
+  // reRunKey state, and an errored boundary is reset too.
+  const resultKey = view.kind === 'result'
+    ? (view.initialResult?.id || view.url || view.initialResult?.video?.title || view.initialResult?.podcast?.title || 'result')
+    : 'result';
+
   const handleSubmitSummary = useCallback((url: string, mode: SummaryMode) => {
     if (!user) {
       pendingSubmitRef.current = { url, mode };
@@ -236,14 +262,23 @@ export default function App() {
   }, [user, config.api_key_set, config.api_key, showToast]);
 
   const openLibraryItem = useCallback((item: LibraryItem, seekTo?: number) => {
-    setView({
+    const show = (full: LibraryItem) => setView({
       kind: 'result',
-      url: item.link || item.bvid || '',
-      mode: item.mode || 'brief',
-      initialResult: libraryItemToSummaryResult(item),
+      url: full.link || full.bvid || '',
+      mode: full.mode || 'brief',
+      initialResult: libraryItemToSummaryResult(full),
       initialSaved: true,
       seekTo,
     });
+    // List responses omit heavy fields (transcript/subtitle_segments); pull the
+    // full item from the detail endpoint before rendering the subtitles tab.
+    if (item.transcript || item.subtitle_segments?.length) {
+      show(item);
+      return;
+    }
+    getLibraryItem(item.id)
+      .then((data) => show(data?.item ?? item))
+      .catch(() => show(item));
   }, []);
 
   const handleOpenCitation = useCallback(async (c: AskCitation) => {
@@ -301,11 +336,12 @@ export default function App() {
             active={navActive}
             onChange={navTo}
             user={user}
-            onUserClick={() => (user ? handleLogout() : setLoginOpen(true))}
+            onUserClick={() => setLoginOpen(true)}
+            onLogout={handleLogout}
           />
         </div>
 
-        <div className="flex flex-col flex-1 overflow-y-auto min-w-0 pb-20 md:pb-0">
+        <div ref={contentRef} className="flex flex-col flex-1 overflow-y-auto min-w-0 pb-20 md:pb-0">
           <TopNav
             onNewSummary={() => setView({ kind: 'home' })}
             onOpenSearch={() => setSearchOpen(true)}
@@ -315,6 +351,7 @@ export default function App() {
           />
 
           <Suspense fallback={<PageLoader />}>
+          <div className="page-fade" key={view.kind}>
           {view.kind === 'home' && (
             <ErrorBoundary onReset={() => setView({ kind: 'home' })}>
               <HomePage
@@ -322,13 +359,14 @@ export default function App() {
                 refreshKey={refreshKey}
                 onSubmit={handleSubmitSummary}
                 onOpenItem={openLibraryItem}
+                onOpenLibrary={() => setView({ kind: 'library' })}
                 onShowToast={showToast}
               />
             </ErrorBoundary>
           )}
 
           {view.kind === 'result' && (
-            <ErrorBoundary onReset={() => setView({ kind: 'home' })}>
+            <ErrorBoundary key={resultKey} onReset={() => setView({ kind: 'home' })}>
               <ResultPage
                 url={view.url}
                 mode={view.mode}
@@ -395,6 +433,7 @@ export default function App() {
               />
             </ErrorBoundary>
           )}
+          </div>
           </Suspense>
 
           <footer className="relative z-10 px-6 py-4 text-center text-xs" style={{ color: 'var(--stone)' }}>
@@ -410,18 +449,21 @@ export default function App() {
         </div>
       </div>
       <nav
-        className="md:hidden fixed bottom-3 left-3 right-3 z-40 grid grid-cols-5 gap-1 rounded-lg p-1"
+        className="md:hidden fixed bottom-3 left-3 right-3 z-40 grid gap-1 rounded-xl p-1"
+        aria-label="主导航"
         style={{
+          gridTemplateColumns: `repeat(${(user?.is_admin ? 6 : 5) + 1}, minmax(0, 1fr))`,
           background: 'var(--canvas)',
           border: '1px solid var(--hairline)',
+          boxShadow: 'var(--shadow-md)',
         }}
       >
         {[
-          { key: 'home' as NavKey, label: '首页', icon: Library },
-          { key: 'library' as NavKey, label: '收藏', icon: FileText },
+          { key: 'home' as NavKey, label: '总结', icon: HomeIcon },
+          { key: 'library' as NavKey, label: '收藏', icon: Library },
           { key: 'ask' as NavKey, label: '问库', icon: MessageCircle },
           { key: 'learning' as NavKey, label: '学习', icon: GraduationCap },
-          ...(user?.is_admin ? [{ key: 'admin' as any, label: '管理', icon: Settings }] : []),
+          ...(user?.is_admin ? [{ key: 'admin' as NavKey, label: '管理', icon: ShieldCheck }] : []),
           { key: 'settings' as NavKey, label: '设置', icon: Settings },
         ].map((item) => {
           const Icon = item.icon;
@@ -430,8 +472,9 @@ export default function App() {
             <button
               key={item.key}
               type="button"
-              onClick={() => item.key === 'admin' ? setView({ kind: 'admin' }) : navTo(item.key)}
-              className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => navTo(item.key)}
+              className="flex flex-col items-center gap-0.5 rounded-lg py-2 text-[11px] font-semibold transition-colors"
               style={{ color: active ? 'var(--ink)' : 'var(--steel)', background: active ? 'var(--surface)' : 'transparent' }}
             >
               <Icon className="w-4 h-4" />
@@ -442,7 +485,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => (user ? handleLogout() : setLoginOpen(true))}
-          className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold"
+          className="flex flex-col items-center gap-0.5 rounded-lg py-2 text-[11px] font-semibold transition-colors"
           style={{ color: user ? 'var(--ink)' : 'var(--steel)' }}
         >
           <User className="w-4 h-4" />
@@ -462,7 +505,7 @@ export default function App() {
         onPick={(item) => openLibraryItem(item)}
       />
 
-      <Toast toast={toast} onClose={() => setToast(null)} />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
     </ThemeProvider>
   );

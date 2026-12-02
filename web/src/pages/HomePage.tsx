@@ -4,7 +4,8 @@ import type { LibraryItem } from '@/lib/api';
 import { getLibrary, downloadBiliVideo, downloadXiaoyuzhou } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
 import { UploaderModal } from '@/components/modals/UploaderModal';
-import { Button } from '@/components/ui';
+import { Button, Skeleton } from '@/components/ui';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 const PLATFORMS = [
   {
@@ -41,17 +42,26 @@ interface HomePageProps {
   isLoggedIn: boolean;
   onSubmit: (url: string, mode: SummaryMode) => void;
   onOpenItem: (item: LibraryItem) => void;
+  onOpenLibrary: () => void;
   refreshKey: number;
   onShowToast: (msg: string, type: 'ok' | 'error' | 'info') => void;
 }
 
+/** Extract a supported Bilibili / Xiaoyuzhou link from noisy pasted text. */
+function extractSupportedLink(text: string): string | null {
+  const urls = text.match(/https?:\/\/[^\s，。；、）)】"'<>]+/g);
+  if (!urls) return null;
+  return urls.find((u) => /bilibili\.com|b23\.tv|xiaoyuzhoufm|xiaoyuzhou\.fm|xyz\.fm/i.test(u)) || null;
+}
+
 export type SummaryMode = 'brief' | 'detailed' | 'timeline' | 'knowledge';
 
-export function HomePage({ isLoggedIn, onSubmit, onOpenItem, refreshKey, onShowToast }: HomePageProps) {
+export function HomePage({ isLoggedIn, onSubmit, onOpenItem, onOpenLibrary, refreshKey, onShowToast }: HomePageProps) {
   const [query, setQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [mode, setMode] = useState<SummaryMode>('brief');
   const [recent, setRecent] = useState<LibraryItem[]>([]);
+  const [recentLoading, setRecentLoading] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [showUploaderModal, setShowUploaderModal] = useState(false);
   const [uploaderUrl, setUploaderUrl] = useState('');
@@ -59,9 +69,11 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, refreshKey, onShowT
   useEffect(() => {
     if (!isLoggedIn) { setRecent([]); return; }
     let cancelled = false;
+    setRecentLoading(true);
     getLibrary({}).then((data) => {
       if (!cancelled) setRecent((data.items || []).slice(0, 4));
-    }).catch(() => { if (!cancelled) setRecent([]); });
+    }).catch(() => { if (!cancelled) setRecent([]); })
+      .finally(() => { if (!cancelled) setRecentLoading(false); });
     return () => { cancelled = true; };
   }, [isLoggedIn, refreshKey]);
 
@@ -85,7 +97,7 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, refreshKey, onShowT
       if (isBili) await downloadBiliVideo(trimmed);
       else await downloadXiaoyuzhou(trimmed);
       setHint(null);
-      onShowToast('下载完成', 'ok');
+      onShowToast('已开始下载，进度请查看浏览器下载列表', 'ok');
     } catch (err: any) {
       setHint('下载失败：' + (err.message || ''));
       onShowToast('下载失败：' + (err.message || ''), 'error');
@@ -124,7 +136,7 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, refreshKey, onShowT
         {PLATFORMS.map((p) => (
           <span
             key={p.name}
-            className="platform-btn"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold"
             style={{ color: p.color, background: p.bg, border: `1px solid ${p.border}` }}
           >
             <span>{p.icon}</span>
@@ -140,10 +152,17 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, refreshKey, onShowT
             <Sparkles className="w-5 h-5 shrink-0 transition-colors" style={{ color: isFocused ? 'var(--brand-green)' : 'var(--muted)' }} />
             <input
               type="text"
+              aria-label="视频或播客链接"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setQuery(e.target.value); if (hint) setHint(null); }}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
+              onPaste={(e) => {
+                // Shared text often contains the link plus a title or emoji;
+                // pull out the supported URL so the user can paste the whole line.
+                const link = extractSupportedLink(e.clipboardData.getData('text'));
+                if (link) { e.preventDefault(); setQuery(link); setHint(null); }
+              }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(); } }}
               placeholder="粘贴 B 站视频或小宇宙播客链接..."
               className="flex-1 bg-transparent outline-none text-[15px]"
@@ -182,7 +201,7 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, refreshKey, onShowT
         </div>
 
         {hint && (
-          <div className="mt-3 px-4 py-2.5 rounded-lg text-xs font-medium" style={{ background: 'rgba(251,146,60,0.10)', border: '1px solid rgba(251,146,60,0.28)', color: '#b45309' }}>
+          <div role="status" className="mt-3 px-4 py-2.5 rounded-lg text-xs font-medium" style={{ background: 'rgba(251,146,60,0.10)', border: '1px solid rgba(251,146,60,0.28)', color: '#b45309' }}>
             {hint}
           </div>
         )}
@@ -218,23 +237,38 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, refreshKey, onShowT
           <div className="flex items-center gap-2 mb-3">
             <Clock className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />
             <span className="section-label">最近总结</span>
+            {recent.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenLibrary}
+                className="ml-auto flex items-center gap-0.5 text-xs transition-colors hover:opacity-80"
+                style={{ color: 'var(--steel)' }}
+              >
+                查看全部 <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-          {recent.length > 0 ? (
+          {recentLoading ? (
+            <div className="flex flex-col gap-2">
+              {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[46px] w-full" />)}
+            </div>
+          ) : recent.length > 0 ? (
             <div className="flex flex-col gap-2">
               {recent.map((s) => (
-                <button key={s.id} type="button" onClick={() => onOpenItem(s)} className="recent-item text-left">
+                <button key={s.id} type="button" onClick={() => onOpenItem(s)} className="recent-item group text-left">
                   <div className="w-2 h-2 rounded-full shrink-0" style={{ background: '#e91e8c' }} />
                   <span className="flex-1 text-sm truncate font-medium" style={{ color: 'var(--ink)' }}>{s.title}</span>
                   <span className="tag-pill shrink-0">{s.category || 'B站'}</span>
                   <span className="text-xs shrink-0" style={{ color: 'var(--muted)' }}>{relativeTime(s.created_at)}</span>
-                  <ChevronRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-50 transition-opacity" style={{ color: 'var(--steel)' }} />
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-60 group-hover:translate-x-0.5 transition-all" style={{ color: 'var(--steel)' }} />
                 </button>
               ))}
             </div>
           ) : (
-            <div className="text-sm py-6 text-center rounded-lg" style={{ color: 'var(--stone)', border: '1px dashed var(--hairline)' }}>
-              还没有收藏。总结一个视频后，最近内容会显示在这里。
-            </div>
+            <EmptyState
+              title="还没有收藏"
+              desc="总结一个视频后，最近内容会显示在这里。"
+            />
           )}
         </div>
       )}

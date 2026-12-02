@@ -116,11 +116,13 @@ export function SettingsPage({
   const [testingDeepseek, setTestingDeepseek] = useState(false);
   const [testingWhisper, setTestingWhisper] = useState(false);
   const [confirmClearCookies, setConfirmClearCookies] = useState(false);
+  // Set when GET /api/config fails: saving now would overwrite the user's
+  // stored base_url / model with the form's defaults, so we block it.
+  const [configError, setConfigError] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    getConfig().then((cfg) => {
-      if (cancelled) return;
+  async function loadConfig() {
+    try {
+      const cfg = await getConfig({ rethrow: true });
       setDeepseekModel(cfg.deepseek_model || 'deepseek-v4-flash');
       setDeepseekApiUrl(cfg.deepseek_base_url || 'https://api.deepseek.com/v1');
       setWhisperApiUrl(cfg.whisper_base_url || 'https://api.siliconflow.cn/v1');
@@ -134,11 +136,16 @@ export function SettingsPage({
       setWhisperKeySet(!!cfg.whisper_api_key_set);
       setYtDlpCookiesSet(!!cfg.yt_dlp_cookies_set);
       setApiTokenSet(!!cfg.api_token_set);
-    });
-    getApiTokenStatus().then((r) => { if (!cancelled) setApiTokenSet(!!r.has_token); }).catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+      setConfigError('');
+    } catch (err: any) {
+      setConfigError(err?.message || '配置加载失败');
+    }
+  }
+
+  useEffect(() => {
+    void loadConfig();
+    getApiTokenStatus().then((r) => setApiTokenSet(!!r.has_token)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleTestDeepseek() {
@@ -269,6 +276,10 @@ export function SettingsPage({
       onRequireLogin();
       return;
     }
+    if (configError) {
+      setStatus({ msg: '配置尚未加载成功，已阻止保存以免覆盖现有设置，请先重试加载', type: 'error' });
+      return;
+    }
     setSaving(true);
     setStatus(null);
     try {
@@ -315,6 +326,23 @@ export function SettingsPage({
           配置 API Key、Whisper 和 Obsidian 集成。
         </p>
       </div>
+
+      {configError && (
+        <div
+          className="mb-4 max-w-4xl rounded-lg px-4 py-3 text-xs flex flex-wrap items-center gap-2"
+          style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', color: 'var(--brand-error)' }}
+        >
+          <span>配置加载失败：{configError}。为避免用默认值覆盖已保存的 API 地址等设置，保存已暂时禁用。</span>
+          <button
+            type="button"
+            onClick={() => { setStatus(null); void loadConfig(); }}
+            className="px-2.5 py-1 rounded-full font-medium"
+            style={{ background: 'var(--canvas)', border: '1px solid rgba(239,68,68,0.3)' }}
+          >
+            重试加载
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-4xl">
         {/* DeepSeek */}
@@ -660,7 +688,7 @@ export function SettingsPage({
         <button
           type="button"
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || !!configError}
           className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-medium transition-all duration-200   disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
           style={{
             background: 'var(--primary)',

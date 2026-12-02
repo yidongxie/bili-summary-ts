@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { X as CloseIcon } from 'lucide-react';
+import { X as CloseIcon, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { LogoMark } from './AmbientBackdrop';
 import { login as apiLogin, register as apiRegister } from '@/lib/api';
+import { useDialogBehavior } from '@/lib/useDialog';
 
 interface LoginOverlayProps {
   open: boolean;
@@ -12,7 +13,6 @@ interface LoginOverlayProps {
 const overlayCard: React.CSSProperties = {
   background: 'var(--canvas)',
   border: '1px solid var(--hairline)',
-  boxShadow: 'rgba(0,0,0,0.12) 0px 24px 48px -8px',
 };
 
 const inputStyle: React.CSSProperties = {
@@ -26,30 +26,37 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
 };
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function LoginOverlay({ open, onClose, onSuccess }: LoginOverlayProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const dialogRef = useDialogBehavior<HTMLDivElement>(open, onClose);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    if (open) {
+      setError('');
+      setShowPassword(false);
+    }
+  }, [open, mode]);
 
   if (!open) return null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    if (!email || !password) {
+    const mail = email.trim();
+    if (!mail || !password) {
       setError('请输入邮箱和密码');
+      return;
+    }
+    if (!EMAIL_RE.test(mail)) {
+      setError('邮箱格式不正确');
       return;
     }
     if (mode === 'register' && password.length < 6) {
@@ -58,7 +65,7 @@ export function LoginOverlay({ open, onClose, onSuccess }: LoginOverlayProps) {
     }
     setSubmitting(true);
     try {
-      const data = mode === 'login' ? await apiLogin(email, password) : await apiRegister(email, password, displayName.trim() || undefined);
+      const data = mode === 'login' ? await apiLogin(mail, password) : await apiRegister(mail, password, displayName.trim() || undefined);
       if (!data.success) throw new Error(data.error || (mode === 'login' ? '登录失败' : '注册失败'));
       onSuccess();
     } catch (err: any) {
@@ -69,10 +76,18 @@ export function LoginOverlay({ open, onClose, onSuccess }: LoginOverlayProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(10,10,10,0.42)' }} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="登录或注册" className="w-full max-w-sm rounded-lg p-7" onClick={(e) => e.stopPropagation()} style={overlayCard}>
+    <div className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(10,10,10,0.42)' }} onClick={onClose}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'login' ? '登录' : '注册'}
+        className="dialog-card w-full max-w-sm rounded-lg p-7"
+        onClick={(e) => e.stopPropagation()}
+        style={overlayCard}
+      >
         <div className="flex justify-end -mt-2 -mr-2">
-          <button type="button" onClick={onClose} aria-label="关闭"><CloseIcon className="w-4 h-4" style={{ color: 'var(--steel)' }} /></button>
+          <button type="button" onClick={onClose} aria-label="关闭" className="icon-btn" style={{ width: 30, height: 30 }}><CloseIcon className="w-4 h-4" /></button>
         </div>
         <div className="text-center mb-6">
           <div className="inline-flex"><LogoMark size={48} /></div>
@@ -81,21 +96,63 @@ export function LoginOverlay({ open, onClose, onSuccess }: LoginOverlayProps) {
         </div>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div>
-            <label className="block text-xs mb-1.5" style={{ color: 'var(--steel)' }}>邮箱</label>
-            <input autoFocus type="email" style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="your@email.com" />
+            <label htmlFor="login-email" className="block text-xs mb-1.5" style={{ color: 'var(--steel)' }}>邮箱</label>
+            <input
+              id="login-email"
+              autoFocus
+              type="email"
+              autoComplete="email"
+              style={inputStyle}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="your@email.com"
+            />
           </div>
           {mode === 'register' && (
             <div>
-              <label className="block text-xs mb-1.5" style={{ color: 'var(--steel)' }}>显示名称（可选）</label>
-              <input type="text" style={inputStyle} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="默认使用邮箱前缀" />
+              <label htmlFor="login-name" className="block text-xs mb-1.5" style={{ color: 'var(--steel)' }}>显示名称（可选）</label>
+              <input
+                id="login-name"
+                type="text"
+                autoComplete="nickname"
+                style={inputStyle}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="默认使用邮箱前缀"
+              />
             </div>
           )}
           <div>
-            <label className="block text-xs mb-1.5" style={{ color: 'var(--steel)' }}>密码</label>
-            <input type="password" style={inputStyle} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'register' ? '至少 6 位' : ''} />
+            <label htmlFor="login-password" className="block text-xs mb-1.5" style={{ color: 'var(--steel)' }}>密码</label>
+            <div className="relative">
+              <input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                style={{ ...inputStyle, paddingRight: 42 }}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'register' ? '至少 6 位' : ''}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full"
+                style={{ color: 'var(--stone)' }}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
-          {error && <div className="text-sm px-3 py-2 rounded-md" style={{ background: 'rgba(212,86,86,0.08)', border: '1px solid rgba(212,86,86,0.28)', color: 'var(--brand-error)' }}>{error}</div>}
-          <button type="submit" disabled={submitting} className="mt-2 px-5 py-2.5 rounded-full text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)' }}>
+          {error && <div role="alert" className="text-sm px-3 py-2 rounded-md" style={{ background: 'rgba(212,86,86,0.08)', border: '1px solid rgba(212,86,86,0.28)', color: 'var(--brand-error)' }}>{error}</div>}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="mt-2 px-5 py-2.5 rounded-full text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+            style={{ background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)' }}
+          >
+            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
             {submitting ? '提交中…' : mode === 'login' ? '登录' : '注册'}
           </button>
           <p className="text-center text-xs mt-1" style={{ color: 'var(--steel)' }}>

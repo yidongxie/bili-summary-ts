@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Loader2, X } from 'lucide-react';
 import { listBiliPages, downloadBiliVideo, downloadXiaoyuzhou, type BiliPage } from '@/lib/api';
+import { useDialogBehavior } from '@/lib/useDialog';
 
 interface DownloadModalProps {
   open: boolean;
@@ -52,6 +53,8 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
     }
   }, [open, kind, bvid]);
 
+  const dialogRef = useDialogBehavior<HTMLDivElement>(open, onClose);
+
   if (!open) return null;
 
   const isBili = kind === 'bilibili';
@@ -71,7 +74,7 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
       } else if (!isBili && urlOrId) {
         await downloadXiaoyuzhou(urlOrId, { onProgress: setProgress });
       }
-      onShowToast('下载完成', 'ok');
+      onShowToast('已开始下载，进度请查看浏览器下载列表', 'ok');
       onClose();
     } catch (err: any) {
       const msg = err.message || '下载失败';
@@ -84,14 +87,18 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
 
   return (
     <div
-      className='fixed inset-0 z-50 flex items-center justify-center px-4'
+      className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
       style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
-        className='w-full max-w-md rounded-lg p-6 flex flex-col gap-4'
+        ref={dialogRef}
+        role='dialog'
+        aria-modal='true'
+        aria-label={isBili ? '下载视频' : '下载音频'}
+        className='dialog-card w-full max-w-md rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)', boxShadow: '0 24px 64px var(--hairline), inset 0 1px 0 var(--canvas)' }}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <div className='min-w-0'>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, Loader2, Sparkles, Trash2, Plus, Search, BookOpen } from 'lucide-react';
+import { useDialogBehavior } from '@/lib/useDialog';
 import {
   getThemeItemsApi,
   synthesizeThemeApi,
@@ -21,6 +22,7 @@ interface ThemeDetailModalProps {
 }
 
 export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: ThemeDetailModalProps) {
+  const dialogRef = useDialogBehavior<HTMLDivElement>(true, onClose);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,8 +120,16 @@ export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: T
   }, [allItems, addSearch]);
 
   return (
-    <div className='fixed inset-0 z-50 flex items-center justify-center px-4' style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
-      <div className='w-full max-w-2xl rounded-lg p-6 flex flex-col gap-4 max-h-[85vh]' onClick={(e) => e.stopPropagation()} style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)', boxShadow: 'rgba(0,0,0,0.12) 0px 24px 48px -8px' }}>
+    <div className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4' style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
+      <div
+        ref={dialogRef}
+        role='dialog'
+        aria-modal='true'
+        aria-label={theme?.name || '主题详情'}
+        className='dialog-card w-full max-w-2xl rounded-lg p-6 flex flex-col gap-4 max-h-[85vh]'
+        onClick={(e) => e.stopPropagation()}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+      >
         <div className='flex items-start justify-between gap-3'>
           <div className='min-w-0'>
             <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>{theme?.name || '主题'}</h3>

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 export type ToastState = {
   id: number;
@@ -7,17 +7,23 @@ export type ToastState = {
   action?: { label: string; onClick: () => void };
 } | null;
 
+export type ToastItem = NonNullable<ToastState>;
+
 interface ToastProps {
   toast: ToastState;
   onClose: () => void;
 }
 
 export const Toast = React.memo(function Toast({ toast, onClose }: ToastProps) {
+  // Keep the latest onClose in a ref so the auto-dismiss timer is not reset
+  // whenever the parent re-renders and passes a fresh callback identity.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(onClose, toast.type === 'error' ? 5000 : 3000);
+    const t = setTimeout(() => onCloseRef.current(), toast.type === 'error' ? 5000 : 3000);
     return () => clearTimeout(t);
-  }, [toast, onClose]);
+  }, [toast]);
 
   if (!toast) return null;
   const tone =
@@ -29,7 +35,7 @@ export const Toast = React.memo(function Toast({ toast, onClose }: ToastProps) {
 
   return (
     <div
-      className="fixed top-5 right-5 z-50 max-w-sm rounded-lg px-4 py-3 text-sm font-medium"
+      className="toast-in max-w-sm rounded-lg px-4 py-3 text-sm font-medium pointer-events-auto"
       style={{ background: 'var(--canvas)', color: tone.color, border: `1px solid ${tone.border}`, boxShadow: 'rgba(0,0,0,0.08) 0px 4px 12px' }}
       onClick={onClose}
       role={toast.type === 'error' ? 'alert' : 'status'}
@@ -49,6 +55,27 @@ export const Toast = React.memo(function Toast({ toast, onClose }: ToastProps) {
           {toast.action.label}
         </button>
       )}
+    </div>
+  );
+});
+
+/**
+ * Small toast queue so rapid-fire messages (e.g. save + "similar items")
+ * don't overwrite each other. Up to 3 are shown at once; App trims the queue.
+ */
+export const ToastStack = React.memo(function ToastStack({
+  toasts,
+  onDismiss,
+}: {
+  toasts: ToastItem[];
+  onDismiss: (id: number) => void;
+}) {
+  if (!toasts.length) return null;
+  return (
+    <div className="fixed top-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none">
+      {toasts.map((t) => (
+        <Toast key={t.id} toast={t} onClose={() => onDismiss(t.id)} />
+      ))}
     </div>
   );
 });

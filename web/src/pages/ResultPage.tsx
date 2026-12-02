@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -140,21 +140,27 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
   const [activeTab, setActiveTab] = useState<TabKey>('summary');
   const [article, setArticle] = useState(initialResult?.article || '');
   const [generatingArticle, setGeneratingArticle] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [copiedNotes, setCopiedNotes] = useState(false);
   const [rewritePlatform, setRewritePlatform] = useState('小红书');
   const [rewriteText, setRewriteText] = useState('');
   const [translating, setTranslating] = useState(false);
   const [translation, setTranslation] = useState('');
   const [language, setLanguage] = useState('English');
-  const [subtitleSearch, setSubtitleSearch] = useState('');
-  const [highlightTime, setHighlightTime] = useState<number | null>(null);
-  const [subtitleView, setSubtitleView] = useState<'original' | 'translated' | 'bilingual'>('original');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const youtubeContainerRef = useRef<HTMLDivElement | null>(null);
   const youtubePlayerRef = useRef<any>(null);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [streamFailed, setStreamFailed] = useState(false);
   const pendingSeekRef = useRef<number | null>(null);
+  // Last whole-second playhead already pushed into state; keeps timeupdate
+  // (fired ~4x/s) from re-rendering the page more than once per second.
+  const lastVideoTimeRef = useRef(-1);
+  // Typewriter timers for 改写/翻译 — cleared on unmount and on re-start so
+  // repeated clicks don't stack intervals.
+  const streamTimersRef = useRef<{ rewrite: ReturnType<typeof setInterval> | null; translation: ReturnType<typeof setInterval> | null }>({ rewrite: null, translation: null });
+  const rewriteSeqRef = useRef(0);
+  const translateSeqRef = useRef(0);
 
   // Seek the player once when the user arrives via a citation (initialSeek).
   useEffect(() => {
@@ -224,8 +230,11 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
             }
             closeRef.current?.();
             closeRef.current = null;
-          } else if (e.type === 'network-error') setProgress(e.data?.error || '连接中断，正在等待重连…');
-          else if (e.type === 'error') {
+          } else if (e.type === 'network-error') {
+            // Non-terminal: the EventSource keeps reconnecting (or the client
+            // falls back to /poll). Keep the last known step and just annotate it.
+            setProgress((prev) => (prev.includes('连接中断') ? prev : prev + '（连接中断，正在自动重连…）'));
+          } else if (e.type === 'error') {
             const msg = e.data?.error || '总结失败';
             setError(msg);
             setPhase('error');
@@ -293,9 +302,12 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
             interval = setInterval(() => {
               try {
                 const t = player.getCurrentTime?.();
-                if (typeof t === 'number') setVideoCurrentTime(Math.floor(t));
+                if (typeof t === 'number') {
+                  const s = Math.floor(t);
+                  setVideoCurrentTime((prev) => (prev === s ? prev : s));
+                }
               } catch { /* ignore */ }
-            }, 500);
+            }, 1000);
           },
         },
       });
@@ -312,7 +324,7 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
     setStreamFailed(false);
   }, [result?.video?.bvid]);
 
-  function seekVideo(seconds: number) {
+  const seekVideo = useCallback((seconds: number) => {
     const v = videoRef.current;
     if (v) {
       v.currentTime = seconds;
@@ -326,10 +338,10 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
         yt.playVideo();
       } catch { /* ignore */ }
     }
-  }
+  }, []);
 
   async function handleSave() {
-    if (!result) return;
+    if (!result || saving) return;
     const video = result.video || {
       title: result.podcast?.title || '',
       author: result.podcast?.author || '',
@@ -339,31 +351,39 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
       pic: result.podcast?.cover || '',
     };
     const isUpdate = !!savedItemId;
-    const data = await saveLibrary({
-      id: savedItemId || undefined,
-      video,
-      summary: result.summary,
-      transcript: result.transcript || '',
-      subtitle_count: result.subtitle_count,
-      subtitle_segments: result.subtitle_segments || [],
-      chapters: result.chapters || [],
-      mode: result.mode || mode,
-      // Empty string → undefined so an update omits article and keeps the stored
-      // text, while a create still defaults to ''.
-      article: article || undefined,
-      // On update, omit notes/tags/category so the server keeps the user's
-      // existing values instead of wiping them with the fresh task's defaults.
-      ...(isUpdate ? {} : {
-        category: config.default_category || '待整理',
-        tags: result.suggested_tags || [],
-        notes: '',
-      }),
-    });
-    setSaved(true);
-    onSaved();
-    onShowToast(isUpdate ? `已更新：${data.item.title}` : `已保存：${data.item.title}`, 'ok');
-    if (data.duplicates?.length) {
-      onShowToast('发现相似收藏：' + data.duplicates.map((d) => d.title).join('、'), 'info');
+    setSaving(true);
+    try {
+      const data = await saveLibrary({
+        id: savedItemId || undefined,
+        video,
+        summary: result.summary,
+        transcript: result.transcript || '',
+        subtitle_count: result.subtitle_count,
+        subtitle_segments: result.subtitle_segments || [],
+        chapters: result.chapters || [],
+        mode: result.mode || mode,
+        // Empty string → undefined so an update omits article and keeps the stored
+        // text, while a create still defaults to ''.
+        article: article || undefined,
+        // On update, omit notes/tags/category so the server keeps the user's
+        // existing values instead of wiping them with the fresh task's defaults.
+        ...(isUpdate ? {} : {
+          category: config.default_category || '待整理',
+          tags: result.suggested_tags || [],
+          notes: '',
+        }),
+      });
+      setSaved(true);
+      setSavedItemId(data.item.id || savedItemId);
+      onSaved();
+      onShowToast(isUpdate ? `已更新：${data.item.title}` : `已保存：${data.item.title}`, 'ok');
+      if (data.duplicates?.length) {
+        onShowToast('发现相似收藏：' + data.duplicates.map((d) => d.title).join('、'), 'info');
+      }
+    } catch (err: any) {
+      onShowToast((isUpdate ? '更新收藏失败：' : '保存失败：') + (err?.message || '请稍后重试'), 'error');
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -403,7 +423,17 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
     }
   }
 
-  function streamText(text: string, setter: (s: string) => void, speed = 20, chunk = 2, done?: () => void) {
+  function stopStream(key: 'rewrite' | 'translation') {
+    const t = streamTimersRef.current[key];
+    if (t) {
+      clearInterval(t);
+      streamTimersRef.current[key] = null;
+    }
+  }
+
+  function streamText(key: 'rewrite' | 'translation', text: string, setter: (s: string) => void, speed = 20, chunk = 2, done?: () => void) {
+    // Restarting must not stack intervals on top of the previous run.
+    stopStream(key);
     setter('');
     let i = 0;
     const t = setInterval(() => {
@@ -411,37 +441,54 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
       setter(text.slice(0, i));
       if (i >= text.length) {
         clearInterval(t);
+        streamTimersRef.current[key] = null;
         done?.();
       }
     }, speed);
+    streamTimersRef.current[key] = t;
   }
 
-  async function handleRewrite() {
+  // Never leave a typewriter interval running after the page unmounts.
+  useEffect(() => () => {
+    stopStream('rewrite');
+    stopStream('translation');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleRewrite = useCallback(async () => {
     const summary = plainMarkdown(notes).trim();
     if (!summary) { onShowToast('暂无内容可改写', 'info'); return; }
+    const seq = ++rewriteSeqRef.current;
     try {
       const data = await rewriteApi({ platform: rewritePlatform, summary });
-      streamText(data.text || '', setRewriteText, 15, 4);
+      if (seq !== rewriteSeqRef.current) return; // a newer rewrite superseded this one
+      streamText('rewrite', data.text || '', setRewriteText, 15, 4);
     } catch (e: any) {
+      if (seq !== rewriteSeqRef.current) return;
       onShowToast(e?.message || '改写失败，请检查 API Key 或稍后重试', 'error');
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, rewritePlatform, onShowToast]);
 
-  async function handleTranslate() {
+  const handleTranslate = useCallback(async () => {
     setTranslating(true);
     setTranslation('');
     const raw = subtitles.map((s) => s.content).join('\n').trim();
     if (!raw) { setTranslating(false); onShowToast('暂无字幕可翻译', 'info'); return; }
+    const seq = ++translateSeqRef.current;
     try {
       const data = await translateApi({ text: raw, target: language });
-      streamText(data.text || '', setTranslation, 12, 6, () => setTranslating(false));
+      if (seq !== translateSeqRef.current) return;
+      streamText('translation', data.text || '', setTranslation, 12, 6, () => setTranslating(false));
     } catch (e: any) {
+      if (seq !== translateSeqRef.current) return;
       setTranslating(false);
       onShowToast(e?.message || '翻译失败，请检查 API Key 或稍后重试', 'error');
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subtitles, language, onShowToast]);
 
-  async function handleGenerateArticle() {
+  const handleGenerateArticle = useCallback(async () => {
     const raw = (result?.transcript || subtitles.map((s) => s.content).join('\n')).trim();
     if (!raw) { onShowToast('没有字幕内容可生成文章', 'info'); return; }
     setGeneratingArticle(true);
@@ -465,7 +512,8 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
     } finally {
       setGeneratingArticle(false);
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, subtitles, savedItemId, onShowToast]);
 
   if (phase === 'submitting' || phase === 'progress') return <LoadingState progress={progress} onBack={onBack} />;
   if (phase === 'error') return <ErrorState error={error} onBack={onBack} onRetry={() => setRunId((n) => n + 1)} onCopy={() => copyText(error).then(() => onShowToast('错误信息已复制', 'ok'))} />;
@@ -519,7 +567,15 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
                             e.currentTarget.play().catch(() => {});
                           }
                         }}
-                        onTimeUpdate={(e) => setVideoCurrentTime(Math.floor(e.currentTarget.currentTime))}
+                        onTimeUpdate={(e) => {
+                          // timeupdate fires ~4x/s; only push whole seconds into
+                          // state so the page re-renders at most once per second.
+                          const s = Math.floor(e.currentTarget.currentTime);
+                          if (s !== lastVideoTimeRef.current) {
+                            lastVideoTimeRef.current = s;
+                            setVideoCurrentTime(s);
+                          }
+                        }}
                         onError={() => setStreamFailed(true)}
                       />
                     )
@@ -566,7 +622,7 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
                   </div>
                 </div>
               )}
-              <DarkButton variant="primary" onClick={handleSave} disabled={saved}><Save className="w-4 h-4" />{saved ? '已收藏' : savedItemId ? '更新收藏' : '保存到收藏库'}</DarkButton>
+              <DarkButton variant="primary" onClick={handleSave} disabled={saved || saving}><Save className="w-4 h-4" />{saved ? '已收藏' : saving ? '保存中…' : savedItemId ? '更新收藏' : '保存到收藏库'}</DarkButton>
 
               {onOpenItem && similarItems.length > 0 && (
                 <div className="rounded-lg p-4 space-y-1.5" style={darkCardStyle}>
@@ -584,7 +640,7 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
           <section className="lg:col-span-3 space-y-4">
             <TabBar active={activeTab} onChange={setActiveTab} />
             {activeTab === 'summary' && <SummaryTab notes={notes} copied={copiedNotes} setCopied={setCopiedNotes} rewritePlatform={rewritePlatform} setRewritePlatform={setRewritePlatform} rewriteText={rewriteText} onRewrite={handleRewrite} />}
-            {activeTab === 'subtitles' && <SubtitlesTab segments={subtitles} duration={meta?.duration || 0} search={subtitleSearch} setSearch={setSubtitleSearch} highlightTime={highlightTime} language={language} setLanguage={setLanguage} translating={translating} translation={translation} view={subtitleView} setView={setSubtitleView} seek={seekVideo} currentTime={videoCurrentTime} onTranslate={handleTranslate} />}
+            {activeTab === 'subtitles' && <SubtitlesTab segments={subtitles} duration={meta?.duration || 0} language={language} setLanguage={setLanguage} translating={translating} translation={translation} seek={seekVideo} currentTime={videoCurrentTime} onTranslate={handleTranslate} />}
             {activeTab === 'article' && <ArticleTab article={article} generating={generatingArticle} onGenerate={handleGenerateArticle} />}
           </section>
         </div>
@@ -682,12 +738,16 @@ function TabBar({ active, onChange }: { active: TabKey; onChange: (t: TabKey) =>
 
 function Panel({ title, children }: { title: string; children: ReactNode }) { return <div className="rounded-lg p-5" style={darkCardStyle}><h3 className="mb-4 text-base font-semibold">{title}</h3>{children}</div>; }
 
-function SummaryTab({ notes, copied, setCopied, rewritePlatform, setRewritePlatform, rewriteText, onRewrite }: any) {
+const SummaryTab = memo(function SummaryTab({ notes, copied, setCopied, rewritePlatform, setRewritePlatform, rewriteText, onRewrite }: any) {
+  // Rendering the whole markdown summary to HTML is expensive — only redo it
+  // when the summary text itself changes.
+  const html = useMemo(() => markdownToHtml(notes), [notes]);
   async function copyNotes() { await copyText(notes); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-  return <div className="space-y-6"><div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: markdownToHtml(notes) }} /><div className="mt-4 flex flex-wrap items-center gap-2"><DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton><DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><div className="ml-auto flex gap-2"><select value={rewritePlatform} onChange={(e) => setRewritePlatform(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>公众号</option><option>小红书</option><option>微博</option><option>博客</option></select><DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton></div></div>{rewriteText && <div className="mt-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{rewriteText}</div>}</div>;
-}
+  return <div className="space-y-6"><div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} /><div className="mt-4 flex flex-wrap items-center gap-2"><DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton><DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><div className="ml-auto flex gap-2"><select value={rewritePlatform} onChange={(e) => setRewritePlatform(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>公众号</option><option>小红书</option><option>微博</option><option>博客</option></select><DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton></div></div>{rewriteText && <div className="mt-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{rewriteText}</div>}</div>;
+});
 
-function ArticleTab({ article, generating, onGenerate }: { article: string; generating: boolean; onGenerate: () => void }) {
+const ArticleTab = memo(function ArticleTab({ article, generating, onGenerate }: { article: string; generating: boolean; onGenerate: () => void }) {
+  const html = useMemo(() => (article ? markdownToHtml(article) : ''), [article]);
   return (
     <Panel title="文章">
       <div className="mb-4 flex flex-wrap gap-2">
@@ -699,33 +759,78 @@ function ArticleTab({ article, generating, onGenerate }: { article: string; gene
         {article && <DarkButton onClick={() => downloadText('article.md', article, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton>}
       </div>
       {article ? (
-        <div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: markdownToHtml(article) }} />
+        <div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
         <div className="text-sm py-8 text-center" style={{ color: 'var(--steel)' }}>点击「生成文章」，把视频字幕改写成一篇通顺的文章。</div>
       )}
     </Panel>
   );
-}
+});
 
-function SubtitlesTab({ segments, duration, language, setLanguage, translating, translation, onTranslate, seek, currentTime }: any) {
-  const timed = ensureTimedSegments(segments, duration);
-  const formatted = formatSubtitleSegments(timed);
-  const txt = formattedSubtitleText(formatted);
+const SubtitlesTab = memo(function SubtitlesTab({ segments, duration, language, setLanguage, translating, translation, onTranslate, seek, currentTime }: any) {
+  // Segment normalisation / line-splitting is pure and relatively heavy — only
+  // recompute when the underlying subtitles change, not on every playhead tick.
+  const timed = useMemo(() => ensureTimedSegments(segments, duration), [segments, duration]);
+  const formatted = useMemo(() => formatSubtitleSegments(timed), [timed]);
+  const txt = useMemo(() => formattedSubtitleText(formatted), [formatted]);
+  const markdown = useMemo(() => `# 字幕\n\n${txt}`, [txt]);
   const listRef = useRef<HTMLDivElement | null>(null);
   const lastActiveRef = useRef(-1);
+  const lastScrollTopRef = useRef(0);
+  // Auto-scroll to the playing line by default; pausing as soon as the user
+  // scrolls up, resuming when they come back to the bottom.
+  const [autoFollow, setAutoFollow] = useState(true);
   let activeIdx = -1;
   if (currentTime != null) {
     for (let i = 0; i < formatted.length; i++) {
       if (currentTime >= formatted[i].from) activeIdx = i;
+      else break;
     }
   }
   useEffect(() => {
-    if (activeIdx >= 0 && activeIdx !== lastActiveRef.current) {
-      lastActiveRef.current = activeIdx;
-      listRef.current?.querySelector('[data-idx="' + activeIdx + '"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!autoFollow) return;
+    if (activeIdx < 0 || activeIdx === lastActiveRef.current) return;
+    lastActiveRef.current = activeIdx;
+    listRef.current?.querySelector('[data-idx="' + activeIdx + '"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [activeIdx, autoFollow]);
+  function handleListScroll() {
+    const el = listRef.current;
+    if (!el) return;
+    const prev = lastScrollTopRef.current;
+    lastScrollTopRef.current = el.scrollTop;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (nearBottom) {
+      if (!autoFollow) {
+        lastActiveRef.current = -1; // force the next tick to re-anchor
+        setAutoFollow(true);
+      }
+    } else if (autoFollow && el.scrollTop < prev - 4) {
+      setAutoFollow(false);
     }
-  }, [activeIdx]);
-  const markdown = `# 字幕\n\n${txt}`;
-  return <Panel title="字幕"><div className="mb-4 flex flex-wrap gap-2"><DarkButton onClick={() => copyText(txt)}><Copy className="w-4 h-4" />复制全部</DarkButton><DarkButton onClick={() => downloadText('subtitles.srt', buildSrt(timed))}><Download className="w-4 h-4" />导出 SRT</DarkButton><DarkButton onClick={() => downloadText('subtitles.md', markdown, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>English</option><option>日本語</option><option>한국어</option><option>繁體中文</option><option>Français</option><option>Deutsch</option><option>Español</option></select><DarkButton variant="primary" onClick={onTranslate} disabled={translating}>{translating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}开始翻译</DarkButton></div>{translation && <div className="mb-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{translation}</div>}<div ref={listRef} className="max-h-[500px] overflow-y-auto divide-y" style={{ borderColor: border }}>{formatted.map((line, i) => <div key={i} id={'subtitle-' + Math.floor(line.from)} data-idx={i} onClick={(e) => { const sel = window.getSelection(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) return; seek?.(line.from); }} className="flex items-start gap-4 px-4 py-3 cursor-pointer transition-colors" style={{ background: i === activeIdx ? 'rgba(0,212,164,0.12)' : undefined }}><span className="w-24 shrink-0 font-mono text-xs tabular-nums" style={{ color: muted }}>[{subtitleTimestamp(line.from)}]</span><span className="min-w-0 flex-1 text-sm leading-relaxed" style={{ color: fg }}>{line.text}</span></div>)}</div></Panel>;
-}
+  }
+  return (
+    <Panel title="字幕">
+      <div className="mb-4 flex flex-wrap gap-2">
+        <DarkButton onClick={() => copyText(txt)}><Copy className="w-4 h-4" />复制全部</DarkButton>
+        <DarkButton onClick={() => downloadText('subtitles.srt', buildSrt(timed))}><Download className="w-4 h-4" />导出 SRT</DarkButton>
+        <DarkButton onClick={() => downloadText('subtitles.md', markdown, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton>
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>English</option><option>日本語</option><option>한국어</option><option>繁體中文</option><option>Français</option><option>Deutsch</option><option>Español</option></select>
+        <DarkButton variant="primary" onClick={onTranslate} disabled={translating}>{translating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}开始翻译</DarkButton>
+        <label className="ml-auto inline-flex items-center gap-1.5 text-xs" style={{ color: muted }}>
+          <input type="checkbox" checked={autoFollow} onChange={(e) => setAutoFollow(e.target.checked)} />
+          自动跟随
+        </label>
+      </div>
+      {translation && <div className="mb-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{translation}</div>}
+      <div ref={listRef} onScroll={handleListScroll} className="max-h-[500px] overflow-y-auto divide-y" style={{ borderColor: border }}>
+        {formatted.map((line, i) => (
+          <div key={i} id={'subtitle-' + Math.floor(line.from)} data-idx={i} onClick={(e) => { const sel = window.getSelection(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) return; seek?.(line.from); }} className="flex items-start gap-4 px-4 py-3 cursor-pointer transition-colors" style={{ background: i === activeIdx ? 'rgba(0,212,164,0.12)' : undefined }}>
+            <span className="w-24 shrink-0 font-mono text-xs tabular-nums" style={{ color: muted }}>[{subtitleTimestamp(line.from)}]</span>
+            <span className="min-w-0 flex-1 text-sm leading-relaxed" style={{ color: fg }}>{line.text}</span>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+});
 

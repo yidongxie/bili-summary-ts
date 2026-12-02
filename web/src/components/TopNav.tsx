@@ -17,30 +17,31 @@ export const TopNav = React.memo(function TopNav({ onNewSummary, onOpenSearch, u
   const { theme, toggle } = useTheme();
   return (
     <nav
-      className="flex items-center px-3 sm:px-6 py-3 border-b shrink-0"
+      className="sticky top-0 z-30 flex items-center px-3 sm:px-6 py-3 border-b shrink-0"
       style={{ background: 'var(--canvas)', borderColor: 'var(--hairline)' }}
     >
       <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onNewSummary}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm cursor-pointer transition-colors"
-          style={{ color: 'var(--ink)', border: '1px solid var(--hairline)', background: 'transparent' }}
+          aria-label="开始新的总结"
+          className="icon-btn"
+          title="新总结"
         >
-          <Plus className="w-4 h-4" style={{ color: 'var(--ink)' }} />
-          <span className="font-medium hidden sm:inline">新总结</span>
+          <Plus className="w-4 h-4" />
         </button>
         <button
           type="button"
           onClick={onOpenSearch}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm cursor-pointer transition-colors"
+          aria-label="打开全局搜索"
+          aria-haspopup="dialog"
+          aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
+          className="flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full text-sm cursor-pointer transition-colors hover:border-[var(--stone)] w-10 sm:w-64 justify-center sm:justify-start"
           style={{ color: 'var(--steel)', background: 'var(--surface)', border: '1px solid var(--hairline)' }}
         >
-          <Search className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">全局搜索</span>
-          <span className="px-1.5 py-0.5 rounded-xs text-[10px] font-mono" style={{ background: 'var(--canvas)', color: 'var(--stone)', border: '1px solid var(--hairline)' }}>
-            {IS_MAC ? '⌘K' : 'Ctrl K'}
-          </span>
+          <Search className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden sm:inline flex-1 text-left truncate">搜索收藏库…</span>
+          <span className="kbd hidden sm:inline-flex shrink-0">{IS_MAC ? '⌘K' : 'Ctrl K'}</span>
         </button>
       </div>
 
@@ -49,8 +50,7 @@ export const TopNav = React.memo(function TopNav({ onNewSummary, onOpenSearch, u
       <button
         type="button"
         onClick={toggle}
-        className="flex items-center justify-center w-8 h-8 rounded-full transition-colors mr-2"
-        style={{ color: 'var(--steel)', background: 'var(--surface)', border: '1px solid var(--hairline)' }}
+        className="icon-btn mr-2"
         title={theme === 'light' ? '切换暗色模式' : '切换亮色模式'}
         aria-label="切换主题"
       >

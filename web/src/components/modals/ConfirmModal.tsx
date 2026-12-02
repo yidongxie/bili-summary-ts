@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useDialogBehavior } from '@/lib/useDialog';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -11,17 +12,22 @@ interface ConfirmModalProps {
 }
 
 export function ConfirmModal({ open, title, message, confirmLabel = '确认', danger = false, onConfirm, onClose }: ConfirmModalProps) {
+  const dialogRef = useDialogBehavior<HTMLDivElement>(open, onClose);
   if (!open) return null;
   return (
     <div
-      className='fixed inset-0 z-50 flex items-center justify-center px-4'
+      className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
       style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
-        className='w-full max-w-sm rounded-lg p-6 flex flex-col gap-4'
+        ref={dialogRef}
+        role='dialog'
+        aria-modal='true'
+        aria-label={title}
+        className='dialog-card w-full max-w-sm rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)', boxShadow: 'rgba(0,0,0,0.12) 0px 24px 48px -8px' }}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>{title}</h3>

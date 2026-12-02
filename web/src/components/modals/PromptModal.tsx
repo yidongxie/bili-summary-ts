@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useDialogBehavior } from '@/lib/useDialog';
 
 interface PromptModalProps {
   open: boolean;
@@ -15,6 +16,7 @@ interface PromptModalProps {
 export function PromptModal({ open, title, label, defaultValue = '', placeholder, confirmLabel = '确认', onConfirm, onClose }: PromptModalProps) {
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useDialogBehavior<HTMLDivElement>(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -34,14 +36,18 @@ export function PromptModal({ open, title, label, defaultValue = '', placeholder
 
   return (
     <div
-      className='fixed inset-0 z-50 flex items-center justify-center px-4'
+      className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
       style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
-        className='w-full max-w-sm rounded-lg p-6 flex flex-col gap-4'
+        ref={dialogRef}
+        role='dialog'
+        aria-modal='true'
+        aria-label={title}
+        className='dialog-card w-full max-w-sm rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)', boxShadow: 'rgba(0,0,0,0.12) 0px 24px 48px -8px' }}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>{title}</h3>

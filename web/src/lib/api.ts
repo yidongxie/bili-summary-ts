@@ -232,11 +232,15 @@ export function logout() {
 
 // ---- config --------------------------------------------------------------
 
-export async function getConfig(): Promise<AppConfig> {
+export async function getConfig(opts: { rethrow?: boolean } = {}): Promise<AppConfig> {
   try {
     const data = await request<{ config?: AppConfig }>('/api/config');
     return data.config || {};
-  } catch {
+  } catch (err) {
+    // Callers that render editable forms (SettingsPage) opt into the error so
+    // they can block saving instead of silently overwriting stored config
+    // with defaults.
+    if (opts.rethrow) throw err;
     return {};
   }
 }
@@ -395,34 +399,113 @@ export type TaskProgressEvent = {
   data: any;
 };
 
+// After this many consecutive native connection failures (or this long without
+// a single healthy event) we stop trusting EventSource's reconnect loop and
+// fall back to polling. These two mechanisms read the same server state, so
+// switching between them never re-submits the task.
+const SSE_MAX_FAILURES = 3;
+const SSE_RECOVERY_WINDOW_MS = 20_000;
+const POLL_INTERVAL_MS = 2_000;
+const POLL_MAX_FAILURES = 5;
+
 export function subscribeTask(
   taskId: string,
   onEvent: (e: TaskProgressEvent) => void,
 ): () => void {
-  const src = new EventSource('/api/tasks/' + taskId + '/events');
+  let src: EventSource | null = new EventSource('/api/tasks/' + taskId + '/events');
   let closed = false;
-  let terminal = false;
-  const onStatus = (e: MessageEvent) =>
-    onEvent({ type: 'status', data: safeParse(e.data) });
-  const onComplete = (e: MessageEvent) => {
-    terminal = true;
-    onEvent({ type: 'complete', data: safeParse(e.data) });
-  };
-  const onError = (e: MessageEvent | Event) => {
-    const data = (e as MessageEvent).data ? safeParse((e as MessageEvent).data) : {};
-    terminal = true;
-    onEvent({ type: 'error', data });
-  };
-  src.addEventListener('status', onStatus);
-  src.addEventListener('complete', onComplete);
-  src.addEventListener('error', onError as EventListener);
-  src.onerror = () => {
-    if (!closed && !terminal) onEvent({ type: 'network-error', data: { error: '连接中断，正在等待重连…' } });
-  };
-  return () => {
+  let failures = 0;
+  let lastHealthyAt = Date.now();
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let pollFails = 0;
+  let polling = false;
+
+  const cleanup = () => {
+    if (closed) return;
     closed = true;
-    src.close();
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    src?.close();
+    src = null;
   };
+
+  const pollOnce = async () => {
+    if (closed) return;
+    try {
+      const data = await request<any>('/api/tasks/' + taskId + '/poll');
+      if (closed) return;
+      pollFails = 0;
+      if (data?.status === 'done') {
+        // The poll endpoint merges the task status with the result payload;
+        // drop the transport-level `status` key before handing it to the UI.
+        const { status: _status, ...result } = data;
+        onEvent({ type: 'complete', data: result });
+        cleanup();
+      } else if (data?.status === 'error') {
+        onEvent({ type: 'error', data: { error: data.error || '总结失败' } });
+        cleanup();
+      } else {
+        onEvent({ type: 'status', data: { status: data?.status, progress: data?.progress || '处理中…' } });
+      }
+    } catch (err: any) {
+      if (closed) return;
+      pollFails += 1;
+      // Auth / missing-task errors will never heal by retrying.
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+        onEvent({ type: 'error', data: { error: err.message || '任务不存在或无权访问' } });
+        cleanup();
+        return;
+      }
+      if (pollFails >= POLL_MAX_FAILURES) {
+        onEvent({ type: 'error', data: { error: '网络连接中断，无法获取任务进度，请检查网络后重试' } });
+        cleanup();
+      }
+    }
+  };
+
+  const startPolling = () => {
+    if (closed || polling) return;
+    polling = true;
+    // Give up on auto-reconnect and read task state over plain HTTP instead.
+    src?.close();
+    src = null;
+    onEvent({ type: 'network-error', data: { error: '实时连接中断，已切换为轮询获取进度…' } });
+    void pollOnce();
+    pollTimer = setInterval(() => { void pollOnce(); }, POLL_INTERVAL_MS);
+  };
+
+  const onStatus = (e: MessageEvent) => {
+    if (closed) return;
+    failures = 0;
+    lastHealthyAt = Date.now();
+    onEvent({ type: 'status', data: safeParse(e.data) });
+  };
+  const onComplete = (e: MessageEvent) => {
+    if (closed) return;
+    onEvent({ type: 'complete', data: safeParse(e.data) });
+    cleanup();
+  };
+  // Handles BOTH kinds of "error" events:
+  //  - server-sent `event: error` arrives as a MessageEvent with data → this is
+  //    a business failure and terminal;
+  //  - a bare Event is a native connection failure → keep EventSource's
+  //    automatic reconnect alive and only fall back to polling if it persists.
+  const onStreamError = (e: Event) => {
+    if (closed) return;
+    if ((e as MessageEvent).data != null) {
+      onEvent({ type: 'error', data: safeParse((e as MessageEvent).data) });
+      cleanup();
+      return;
+    }
+    failures += 1;
+    onEvent({ type: 'network-error', data: { error: '连接中断，正在等待重连…' } });
+    if (failures >= SSE_MAX_FAILURES || Date.now() - lastHealthyAt > SSE_RECOVERY_WINDOW_MS) {
+      startPolling();
+    }
+  };
+  src.addEventListener('status', onStatus as EventListener);
+  src.addEventListener('complete', onComplete as EventListener);
+  src.addEventListener('error', onStreamError);
+  return cleanup;
 }
 
 function safeParse(s: any) {
@@ -711,17 +794,26 @@ export function getSimilarItems(id: string) {
 }
 
 export async function fetchAndDownloadPost(url: string, payload: any) {
-  const r = await fetch(url, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (err: any) {
+    throw new Error('网络连接失败：' + (err?.message || ''));
+  }
   if (!r.ok) {
     const t = await r.text().catch(() => r.statusText);
     throw new Error(t || r.statusText);
   }
-  await downloadResponse(r);
+  try {
+    await downloadResponse(r);
+  } catch (err: any) {
+    throw new Error('下载失败：' + (err?.message || ''));
+  }
 }
 
 async function downloadResponse(r: Response) {
@@ -777,57 +869,31 @@ export function listBiliPages(bvid: string) {
   );
 }
 
-function filenameFromDisposition(cd: string | null): string {
-  if (!cd) return 'download';
-  const starMatch = cd.match(/filename\*\s*=\s*([^;]+)/i);
-  if (starMatch) {
-    let v = starMatch[1].trim();
-    const idx = v.indexOf("''");
-    if (idx >= 0) v = v.slice(idx + 2);
-    try { return decodeURIComponent(v); } catch { return v; }
-  }
-  const plainMatch = cd.match(/filename\s*=\s*"?([^";]+)"?/i);
-  if (plainMatch) return plainMatch[1].trim();
-  return 'download';
-}
-
-function triggerDownload(blob: Blob, name: string): void {
+/**
+ * Trigger a browser-native streaming download for a same-origin GET endpoint.
+ * The same-origin request carries the session cookie automatically and the
+ * browser writes straight to disk, so the file never passes through JS memory
+ * (fetching a multi-GB video into a Blob would blow up the tab).
+ */
+function triggerNativeDownload(url: string): void {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
+  a.href = url;
+  // Same-origin + Content-Disposition: attachment → the server filename wins.
+  a.setAttribute('download', '');
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+  setTimeout(() => a.remove(), 100);
 }
 
 /**
- * Fetch a streamed download and save it to disk, surfacing JSON errors and
- * reporting progress (0-100) when the server sends Content-Length.
+ * Start a large-file download (GET + Content-Disposition on the server).
+ * Progress is owned by the browser's download manager now, so `onProgress` is
+ * only invoked once to close any in-app progress UI.
  */
 export async function streamDownload(url: string, onProgress?: (pct: number) => void): Promise<void> {
-  const r = await fetch(url, { credentials: 'include' });
-  const ctype = (r.headers.get('content-type') || '').toLowerCase();
-  if (!r.ok || ctype.includes('application/json')) {
-    const text = await r.text().catch(() => r.statusText);
-    let msg = text || r.statusText;
-    try { const j = JSON.parse(text); if (j?.error) msg = j.error; } catch { /* keep raw */ }
-    throw new Error(msg);
-  }
-  const total = Number(r.headers.get('content-length') || 0);
-  const reader = r.body?.getReader();
-  const chunks: BlobPart[] = [];
-  let received = 0;
-  if (reader) {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) { chunks.push(value); received += value.length; }
-      if (onProgress && total > 0) onProgress(Math.min(100, Math.round((received / total) * 100)));
-    }
-  }
   onProgress?.(100);
-  const blob = new Blob(chunks, { type: r.headers.get('content-type') || 'application/octet-stream' });
-  triggerDownload(blob, filenameFromDisposition(r.headers.get('content-disposition')));
+  triggerNativeDownload(url);
 }
 
 export function downloadXiaoyuzhou(urlOrId: string, opts: { onProgress?: (pct: number) => void } = {}) {

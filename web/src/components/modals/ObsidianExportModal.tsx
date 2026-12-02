@@ -1,3 +1,5 @@
+import { useDialogBehavior } from '@/lib/useDialog';
+
 export interface ObsidianModalState {
   md: string;
   uri: string;
@@ -12,6 +14,7 @@ interface ObsidianExportModalProps {
 }
 
 export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExportModalProps) {
+  const dialogRef = useDialogBehavior<HTMLDivElement>(true, onClose);
   async function copyAgain() {
     try {
       await navigator.clipboard.writeText(state.md);
@@ -26,17 +29,20 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4"
       style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-lg p-6 flex flex-col gap-4"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="同步到 Obsidian"
+        className="dialog-card w-full max-w-lg rounded-lg p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
         style={{
           background: 'var(--canvas)',
           border: '1px solid var(--hairline)',
-          boxShadow: '0 24px 64px var(--hairline), inset 0 1px 0 var(--canvas)',
         }}
       >
         <div>

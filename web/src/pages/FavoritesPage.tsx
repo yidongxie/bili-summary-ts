@@ -27,6 +27,7 @@ import { DownloadModal } from '@/components/modals/DownloadModal';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { PromptModal } from '@/components/modals/PromptModal';
 import { ThemeDetailModal } from '@/components/modals/ThemeDetailModal';
+import { Skeleton } from '@/components/ui';
 
 interface FavoritesPageProps {
   isLoggedIn: boolean;
@@ -131,6 +132,7 @@ export function FavoritesPage({
   const [categories, setCategories] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const pageSize = 20;
@@ -201,6 +203,7 @@ export function FavoritesPage({
     () => async (q: string, cat: string, t: string, nextPage = 1, nextSort = sort) => {
       const seq = ++requestSeq.current;
       setLoading(true);
+      setLoadError('');
       try {
         const data = await getLibrary({ q, category: cat, tag: t, page: nextPage, page_size: pageSize, sort: nextSort });
         if (seq !== requestSeq.current) return;
@@ -210,10 +213,13 @@ export function FavoritesPage({
         setTotal(data.total || 0);
         setPage(data.page || nextPage);
         setSelectedIds((ids) => ids.filter((id) => (data.items || []).some((item) => item.id === id)));
-      } catch {
+      } catch (err: any) {
         if (seq !== requestSeq.current) return;
+        // Keep the real error visible — an empty list here means "failed to
+        // load", not "you have no favorites yet".
         setItems([]);
         setTotal(0);
+        setLoadError(err?.message || '网络异常，请稍后重试');
       } finally {
         if (seq === requestSeq.current) setLoading(false);
       }
@@ -637,11 +643,41 @@ export function FavoritesPage({
             </p>
           </div>
         ) : loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="rounded-lg p-4 flex flex-col gap-3" style={cardStyle}>
+                <div className="flex items-center gap-2">
+                  <Skeleton className="w-2 h-2 rounded-full" />
+                  <Skeleton className="h-4 flex-1" />
+                </div>
+                <Skeleton className="h-3 w-4/5" />
+                <Skeleton className="h-3 w-3/5" />
+                <div className="flex items-center gap-2 mt-1">
+                  <Skeleton className="h-5 w-14 rounded-full" />
+                  <Skeleton className="h-5 w-10 rounded-full" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : loadError ? (
           <div
-            className="flex items-center justify-center py-16 rounded-lg"
-            style={cardStyle}
+            className="flex flex-col items-center justify-center py-16 rounded-lg gap-3"
+            style={{
+              border: '1.5px dashed rgba(239,68,68,0.35)',
+              background: 'var(--surface)',
+            }}
           >
-            <div className="bs-spinner" />
+            <p className="text-sm text-center leading-relaxed" style={{ color: 'var(--brand-error)' }}>
+              收藏加载失败：{loadError}
+            </p>
+            <button
+              type="button"
+              onClick={() => reload(query.trim(), category, tag, page, sort)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium"
+              style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}
+            >
+              <RefreshCw className="w-3 h-3" /> 重试
+            </button>
           </div>
         ) : !items.length ? (
           <div
