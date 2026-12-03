@@ -252,20 +252,6 @@ export function saveConfig(payload: Partial<AppConfig>) {
   });
 }
 
-export function testDeepSeekConfig(payload: { api_key?: string; base_url?: string; model?: string }) {
-  return request<{ success: boolean; error?: string }>('/api/config/test-deepseek', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
-export function testWhisperConfig(payload: { whisper_api_key?: string; whisper_base_url?: string; whisper_model?: string }) {
-  return request<{ success: boolean; error?: string }>('/api/config/test-whisper', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
 export function getApiTokenStatus() {
   return request<{ success: boolean; has_token: boolean }>('/api/config/api-token');
 }

@@ -253,13 +253,8 @@ export default function App() {
       setLoginOpen(true);
       return;
     }
-    if (!config.api_key_set && !config.api_key) {
-      showToast('请先在设置中填写 DeepSeek API Key', 'error');
-      setView({ kind: 'settings' });
-      return;
-    }
     setView({ kind: 'result', url, mode });
-  }, [user, config.api_key_set, config.api_key, showToast]);
+  }, [user, showToast]);
 
   const openLibraryItem = useCallback((item: LibraryItem, seekTo?: number) => {
     const show = (full: LibraryItem) => setView({
@@ -310,11 +305,6 @@ export default function App() {
     const pending = pendingSubmitRef.current;
     pendingSubmitRef.current = null;
     if (pending) {
-      if (!c.api_key_set && !c.api_key) {
-        showToast('请先在设置中填写 DeepSeek API Key', 'error');
-        setView({ kind: 'settings' });
-        return;
-      }
       setView({ kind: 'result', url: pending.url, mode: pending.mode });
     }
   }, [showToast]);

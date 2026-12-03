@@ -34,6 +34,16 @@ export function getEmbeddingConfig(db: Database.Database, userId: number): Embed
       }
     }
   }
+  // Final fallback: server-managed key from the environment with a trusted
+  // base URL/model, so the internal key can't leak to user endpoints.
+  const envKey = String(process.env.WHISPER_API_KEY || "").replace(/[\r\n\s]+/g, "").trim();
+  if (envKey) {
+    return {
+      apiKey: envKey,
+      baseUrl: String(process.env.WHISPER_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, ""),
+      model: String(process.env.EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL).trim(),
+    };
+  }
   return null;
 }
 

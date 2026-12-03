@@ -64,18 +64,21 @@ if (!email) {
     }
   }
 
-  // Sync admin DeepSeek API key from the deploy secret (applied whenever provided).
-  const deepseekKey = process.env.DEEPSEEK_API_KEY || "";
-  if (deepseekKey) {
+  // Sync server-managed API keys from deploy secrets (applied whenever
+  // provided). These keys are the internal fallback for all users.
+  const syncSecretKey = (envName, column, label) => {
+    const value = process.env[envName] || "";
+    if (!value) return;
     try {
       const { encrypt } = require(path.resolve(__dirname, "dist/db/crypto"));
-      const encrypted = encrypt(deepseekKey);
-      db.prepare("UPDATE user_configs SET api_key_enc = ? WHERE user_id = ?").run(encrypted, uid);
-      console.log(`DeepSeek API key synced for admin user (id=${uid})`);
-    } catch(e) {
-      console.error("Failed to set API key:", e.message);
+      db.prepare(`UPDATE user_configs SET ${column} = ? WHERE user_id = ?`).run(encrypt(value), uid);
+      console.log(`${label} synced for admin user (id=${uid})`);
+    } catch (e) {
+      console.error(`Failed to set ${label}:`, e.message);
     }
-  }
+  };
+  syncSecretKey("DEEPSEEK_API_KEY", "api_key_enc", "DeepSeek API key");
+  syncSecretKey("WHISPER_API_KEY", "whisper_api_key_enc", "Whisper API key");
 }
 
   // Migrate the default LLM model to deepseek-v4-flash for users still on the

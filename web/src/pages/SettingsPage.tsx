@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Save, Check, Eye, EyeOff, Zap, Loader2 } from 'lucide-react';
+import { Save, Check } from 'lucide-react';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import {
   getConfig,
   saveConfig,
-  testDeepSeekConfig,
-  testWhisperConfig,
   generateApiToken,
   getApiTokenStatus,
   type AppConfig,
@@ -88,21 +86,11 @@ export function SettingsPage({
   onConfigSaved,
   onRequireLogin,
 }: SettingsPageProps) {
-  const [deepseekKey, setDeepseekKey] = useState('');
-  const [deepseekModel, setDeepseekModel] = useState('deepseek-v4-flash');
-  const [deepseekApiUrl, setDeepseekApiUrl] = useState('https://api.deepseek.com/v1');
-  const [whisperKey, setWhisperKey] = useState('');
-  const [whisperApiUrl, setWhisperApiUrl] = useState('https://api.siliconflow.cn/v1');
-  const [whisperModel, setWhisperModel] = useState('TeleAI/TeleSpeechASR');
-  const [embeddingModel, setEmbeddingModel] = useState('BAAI/bge-m3');
-  const [visionModel, setVisionModel] = useState('');
   const [defaultCategory, setDefaultCategory] = useState('待整理');
   const [ytDlpCookies, setYtDlpCookies] = useState('');
   const [obsidianVault, setObsidianVault] = useState('');
   const [obsidianSubfolder, setObsidianSubfolder] = useState('BiliStudy');
 
-  const [apiKeySet, setApiKeySet] = useState(false);
-  const [whisperKeySet, setWhisperKeySet] = useState(false);
   const [ytDlpCookiesSet, setYtDlpCookiesSet] = useState(false);
   const [apiToken, setApiToken] = useState('');
   const [apiTokenSet, setApiTokenSet] = useState(false);
@@ -111,29 +99,17 @@ export function SettingsPage({
     null,
   );
   const [saving, setSaving] = useState(false);
-  const [showDeepseekKey, setShowDeepseekKey] = useState(false);
-  const [showWhisperKey, setShowWhisperKey] = useState(false);
-  const [testingDeepseek, setTestingDeepseek] = useState(false);
-  const [testingWhisper, setTestingWhisper] = useState(false);
   const [confirmClearCookies, setConfirmClearCookies] = useState(false);
   // Set when GET /api/config fails: saving now would overwrite the user's
-  // stored base_url / model with the form's defaults, so we block it.
+  // stored settings with the form's defaults, so we block it.
   const [configError, setConfigError] = useState('');
 
   async function loadConfig() {
     try {
       const cfg = await getConfig({ rethrow: true });
-      setDeepseekModel(cfg.deepseek_model || 'deepseek-v4-flash');
-      setDeepseekApiUrl(cfg.deepseek_base_url || 'https://api.deepseek.com/v1');
-      setWhisperApiUrl(cfg.whisper_base_url || 'https://api.siliconflow.cn/v1');
-      setWhisperModel(cfg.whisper_model || 'TeleAI/TeleSpeechASR');
-      setEmbeddingModel(cfg.embedding_model || 'BAAI/bge-m3');
-      setVisionModel(cfg.vision_model || '');
       setDefaultCategory(cfg.default_category || '待整理');
       setObsidianVault(cfg.obsidian_vault_name || '');
       setObsidianSubfolder(cfg.obsidian_folder || 'BiliStudy');
-      setApiKeySet(!!cfg.api_key_set);
-      setWhisperKeySet(!!cfg.whisper_api_key_set);
       setYtDlpCookiesSet(!!cfg.yt_dlp_cookies_set);
       setApiTokenSet(!!cfg.api_token_set);
       setConfigError('');
@@ -147,51 +123,6 @@ export function SettingsPage({
     getApiTokenStatus().then((r) => setApiTokenSet(!!r.has_token)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  async function handleTestDeepseek() {
-    if (!isLoggedIn) {
-      setStatus({ msg: '请先登录', type: 'error' });
-      onRequireLogin();
-      return;
-    }
-    setTestingDeepseek(true);
-    setStatus(null);
-    try {
-      await testDeepSeekConfig({
-        api_key: deepseekKey.trim(),
-        base_url: deepseekApiUrl.trim(),
-        model: deepseekModel.trim(),
-      });
-      setStatus({ msg: 'DeepSeek 连接成功', type: 'ok' });
-    } catch (err: any) {
-      setStatus({ msg: 'DeepSeek 测试失败：' + (err.message || ''), type: 'error' });
-    } finally {
-      setTestingDeepseek(false);
-    }
-  }
-
-  async function handleTestWhisper() {
-    if (!isLoggedIn) {
-      setStatus({ msg: '请先登录', type: 'error' });
-      onRequireLogin();
-      return;
-    }
-    setTestingWhisper(true);
-    setStatus(null);
-    try {
-      await testWhisperConfig({
-        whisper_api_key: whisperKey.trim(),
-        whisper_base_url: whisperApiUrl.trim(),
-        whisper_model: whisperModel.trim(),
-      });
-      setStatus({ msg: 'Whisper 连接成功', type: 'ok' });
-    } catch (err: any) {
-      setStatus({ msg: 'Whisper 测试失败：' + (err.message || ''), type: 'error' });
-    } finally {
-      setTestingWhisper(false);
-    }
-  }
-
 
   function handleClearYtDlpCookies() {
     if (!isLoggedIn) {
@@ -284,29 +215,17 @@ export function SettingsPage({
     setStatus(null);
     try {
       const payload: Partial<AppConfig> = {
-        deepseek_model: deepseekModel.trim(),
-        deepseek_base_url: deepseekApiUrl.trim(),
-        whisper_base_url: whisperApiUrl.trim() || 'https://api.siliconflow.cn/v1',
-        whisper_model: whisperModel.trim() || 'TeleAI/TeleSpeechASR',
-        embedding_model: embeddingModel.trim() || 'BAAI/bge-m3',
-        vision_model: visionModel.trim(),
         default_category: defaultCategory.trim() || '待整理',
         obsidian_vault_name: obsidianVault.trim(),
         obsidian_folder: obsidianSubfolder.trim() || 'BiliStudy',
       };
-      // Only forward keys when the user actually typed something — otherwise
-      // we'd overwrite the encrypted-at-rest value with an empty string.
-      if (deepseekKey.trim()) (payload as any).api_key = deepseekKey.trim();
-      if (whisperKey.trim()) (payload as any).whisper_api_key = whisperKey.trim();
+      // Only forward cookies when the user typed something — otherwise we'd
+      // overwrite the encrypted-at-rest value with an empty string.
       if (ytDlpCookies.trim()) (payload as any).yt_dlp_cookies = ytDlpCookies.trim();
 
       const data = await saveConfig(payload);
       onConfigSaved(data.config);
-      setApiKeySet(!!data.config.api_key_set);
-      setWhisperKeySet(!!data.config.whisper_api_key_set);
       setYtDlpCookiesSet(!!data.config.yt_dlp_cookies_set);
-      setDeepseekKey('');
-      setWhisperKey('');
       setYtDlpCookies('');
       setStatus({ msg: '设置已保存', type: 'ok' });
     } catch (err: any) {
@@ -323,7 +242,7 @@ export function SettingsPage({
           设置
         </h2>
         <p className="text-sm mt-0.5" style={{ color: 'var(--stone)' }}>
-          配置 API Key、Whisper 和 Obsidian 集成。
+          配置收藏偏好、平台 Cookies 与 Obsidian 集成。
         </p>
       </div>
 
@@ -332,7 +251,7 @@ export function SettingsPage({
           className="mb-4 max-w-4xl rounded-lg px-4 py-3 text-xs flex flex-wrap items-center gap-2"
           style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', color: 'var(--brand-error)' }}
         >
-          <span>配置加载失败：{configError}。为避免用默认值覆盖已保存的 API 地址等设置，保存已暂时禁用。</span>
+          <span>配置加载失败：{configError}。为避免用默认值覆盖已保存的设置，保存已暂时禁用。</span>
           <button
             type="button"
             onClick={() => { setStatus(null); void loadConfig(); }}
@@ -345,162 +264,6 @@ export function SettingsPage({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-4xl">
-        {/* DeepSeek */}
-        <div className="rounded-lg p-5 flex flex-col gap-4" style={cardStyle}>
-          <div className="flex items-center gap-3">
-            <LogoIcon letter="DS" gradient="linear-gradient(135deg,#4f8ef7,#6366f1)" />
-            <SectionTitle title="DeepSeek API" desc="用于生成视频总结，兼容 OpenAI 协议。" />
-          </div>
-
-          <div>
-            <label style={labelStyle}>API Key</label>
-            <div className="relative">
-              <input
-                style={{ ...inputStyle, paddingRight: 40 }}
-                type={showDeepseekKey ? 'text' : 'password'}
-                placeholder={apiKeySet ? '已保存，留空则不修改' : 'sk-...'}
-                value={deepseekKey}
-                onChange={(e) => setDeepseekKey(e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => setShowDeepseekKey((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md"
-                style={{ color: 'var(--stone)' }}
-              >
-                {showDeepseekKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <KeyStatus configured={apiKeySet} />
-              <button
-                type="button"
-                onClick={handleTestDeepseek}
-                disabled={testingDeepseek}
-                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium transition-all  disabled:opacity-60"
-                style={{ background: 'rgba(55,114,207,0.15)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}
-              >
-                {testingDeepseek ? <Loader2 className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
-                {testingDeepseek ? '测试中…' : '测试连接'}
-              </button>
-            </div>
-          </div>
-
-          <div className="border-t pt-3" style={{ borderColor: 'rgba(55,114,207,0.15)' }}>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label style={labelStyle}>模型</label>
-                <input
-                  style={inputStyle}
-                  type="text"
-                  value={deepseekModel}
-                  onChange={(e) => setDeepseekModel(e.target.value)}
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>API 地址</label>
-                <input
-                  style={inputStyle}
-                  type="text"
-                  value={deepseekApiUrl}
-                  onChange={(e) => setDeepseekApiUrl(e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Whisper */}
-        <div className="rounded-lg p-5 flex flex-col gap-4" style={cardStyle}>
-          <div className="flex items-center gap-3">
-            <LogoIcon letter="W" gradient="linear-gradient(135deg,var(--primary),var(--brand-green))" />
-            <SectionTitle
-              title="Whisper API"
-              desc="把没有字幕的视频转写成文本，推荐硅基流动 / OpenAI。"
-            />
-          </div>
-
-          <div>
-            <label style={labelStyle}>API Key</label>
-            <div className="relative">
-              <input
-                style={{ ...inputStyle, paddingRight: 40 }}
-                type={showWhisperKey ? 'text' : 'password'}
-                placeholder={whisperKeySet ? '已保存，留空则不修改' : 'sk-...'}
-                value={whisperKey}
-                onChange={(e) => setWhisperKey(e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => setShowWhisperKey((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md"
-                style={{ color: 'var(--stone)' }}
-              >
-                {showWhisperKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <KeyStatus configured={whisperKeySet} />
-              <button
-                type="button"
-                onClick={handleTestWhisper}
-                disabled={testingWhisper}
-                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium transition-all  disabled:opacity-60"
-                style={{ background: 'rgba(55,114,207,0.15)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}
-              >
-                {testingWhisper ? <Loader2 className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
-                {testingWhisper ? '测试中…' : '测试连接'}
-              </button>
-            </div>
-          </div>
-
-          <div className="border-t pt-3" style={{ borderColor: 'rgba(55,114,207,0.15)' }}>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label style={labelStyle}>API 地址</label>
-                <input
-                  style={inputStyle}
-                  type="text"
-                  value={whisperApiUrl}
-                  onChange={(e) => setWhisperApiUrl(e.target.value)}
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>模型</label>
-                <input
-                  style={inputStyle}
-                  type="text"
-                  value={whisperModel}
-                  onChange={(e) => setWhisperModel(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="mt-3">
-              <label style={labelStyle}>Embedding 模型（语义搜索）</label>
-              <input
-                style={inputStyle}
-                type="text"
-                value={embeddingModel}
-                onChange={(e) => setEmbeddingModel(e.target.value)}
-                placeholder="BAAI/bge-m3"
-              />
-            </div>
-            <div className="mt-3">
-              <label style={labelStyle}>视觉模型（画面理解，可选）</label>
-              <input
-                style={inputStyle}
-                type="text"
-                value={visionModel}
-                onChange={(e) => setVisionModel(e.target.value)}
-                placeholder="例如 Qwen/Qwen2.5-VL-72B-Instruct，留空则关闭画面分析"
-              />
-              <p className="text-xs mt-1.5" style={{ color: 'var(--stone)' }}>
-                复用上方 SiliconFlow 的 API Key 与地址。填写后，总结 B站视频时会额外提取关键帧做画面分析，追加「画面内容」章节。
-              </p>
-            </div>
-          </div>
-        </div>
-
         {/* General */}
         <div className="rounded-lg p-5 flex flex-col gap-4" style={cardStyle}>
           <div className="flex items-center gap-3">
@@ -689,7 +452,7 @@ export function SettingsPage({
           type="button"
           onClick={handleSave}
           disabled={saving || !!configError}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-medium transition-all duration-200   disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
+          className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-medium transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
           style={{
             background: 'var(--primary)',
             color: 'var(--on-primary)',

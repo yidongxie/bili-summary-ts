@@ -135,6 +135,17 @@ export function getLlmConfigWithFallback(db: Database.Database, userId: number):
       }
     }
   }
+  // Final fallback: a server-managed key from the environment. The base URL
+  // and model are taken from the environment/defaults — never from the user's
+  // config — so the internal key can't be sent to a user-controlled endpoint.
+  const envKey = String(process.env.DEEPSEEK_API_KEY || "").replace(/[\r\n\s]+/g, "").trim();
+  if (envKey) {
+    return {
+      apiKey: envKey,
+      baseUrl: String(process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/v1").replace(/\/+$/, ""),
+      model: String(process.env.DEEPSEEK_MODEL || "deepseek-v4-flash").trim(),
+    };
+  }
   return { apiKey: "", baseUrl: config.deepseek_base_url, model: config.deepseek_model };
 }
 

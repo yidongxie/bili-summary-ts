@@ -465,7 +465,7 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
       streamText('rewrite', data.text || '', setRewriteText, 15, 4);
     } catch (e: any) {
       if (seq !== rewriteSeqRef.current) return;
-      onShowToast(e?.message || '改写失败，请检查 API Key 或稍后重试', 'error');
+      onShowToast(e?.message || '改写失败，请稍后重试', 'error');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notes, rewritePlatform, onShowToast]);
@@ -483,7 +483,7 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
     } catch (e: any) {
       if (seq !== translateSeqRef.current) return;
       setTranslating(false);
-      onShowToast(e?.message || '翻译失败，请检查 API Key 或稍后重试', 'error');
+      onShowToast(e?.message || '翻译失败，请稍后重试', 'error');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subtitles, language, onShowToast]);

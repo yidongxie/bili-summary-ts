@@ -393,6 +393,17 @@ function getWhisperConfig(db: Database.Database, userEmail: string, body: any, c
     }
   }
 
+  // Final fallback: a server-managed key from the environment, paired with a
+  // trusted base URL/model so the internal key can't leak to user endpoints.
+  if (!whisperApiKey) {
+    const envKey = String(process.env.WHISPER_API_KEY || "").replace(/[\r\n\s]+/g, "").trim();
+    if (envKey) {
+      whisperApiKey = envKey;
+      whisperBaseUrl = String(process.env.WHISPER_BASE_URL || "https://api.siliconflow.cn/v1").trim();
+      whisperModel = String(process.env.WHISPER_MODEL || "TeleAI/TeleSpeechASR").trim();
+    }
+  }
+
   // Self-hosted ASR (e.g. local FunASR) needs no API key — send a dummy one so
   // the request still goes out; the local server ignores Authorization.
   if (!whisperApiKey && isPrivateEndpoint(whisperBaseUrl)) {
