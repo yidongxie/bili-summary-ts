@@ -27,7 +27,7 @@ const PLATFORMS = [
 ];
 
 const QUICK_TAGS = [
-  { label: '🏄 刷刷热门', sample: 'https://www.bilibili.com/video/BV1Pr4y1z7Yi' },
+  { label: '🎬 示例视频', sample: 'https://www.bilibili.com/video/BV1xx411c7mD' },
   { label: '📚 学术论文', sample: 'https://www.bilibili.com/video/BV1uv411q7Mv' },
 ];
 

@@ -9,6 +9,7 @@ import {
   isAliyunFileTransModel,
   buildFileTransParameters,
   pickQwenFlashModel,
+  describeFileTransFailure,
 } from "../src/whisper/aliyunAsr";
 
 test("isAliyunAsr detects DashScope / Bailian endpoints", () => {
@@ -170,4 +171,30 @@ test("parseParaformerResult handles the qwen-filetrans result JSON (ms timestamp
   assert.equal(r.segments.length, 1);
   assert.equal(r.segments[0].from, 0.16);
   assert.equal(r.segments[0].to, 6.21);
+});
+
+test("describeFileTransFailure surfaces the subtask reason instead of a bare FAILED", () => {
+  // Verbatim shape from a live maas task whose audio URL 404'd: the cause sits on
+  // the task output, results[] only repeats subtask_status.
+  const live = describeFileTransFailure({
+    task_status: "FAILED",
+    code: "FILE_DOWNLOAD_FAILED",
+    message: "FILE_DOWNLOAD_FAILED",
+    file_url: "https://xydong.site/asr-audio/4b16d18f",
+    subtask_status: "FAILED",
+    results: [{ file_url: "https://xydong.site/asr-audio/4b16d18f", subtask_status: "FAILED", results: [] }],
+  });
+  assert.equal(live, "FILE_DOWNLOAD_FAILED");
+
+  const subtask = describeFileTransFailure({
+    task_status: "FAILED",
+    results: [{ subtask_status: "FAILED", code: "AUDIO_DECODE_ERROR", message: "unsupported audio format" }],
+  });
+  assert.match(subtask, /AUDIO_DECODE_ERROR/);
+  assert.match(subtask, /unsupported audio format/);
+
+  // No reason anywhere: still show the raw payload rather than an empty string.
+  const bare = describeFileTransFailure({ results: [{ subtask_status: "FAILED", results: [] }] });
+  assert.match(bare, /FAILED/);
+  assert.equal(describeFileTransFailure(null).length > 0, true);
 });

@@ -471,8 +471,10 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T,
  * whole file in one task with native timestamps when a public origin is
  * available. Otherwise Qwen3-ASR-Flash runs on ≤5min base64 chunks in parallel —
  * no public URL needed, so it also works in local dev (text-only, like
- * SiliconFlow was). Filetrans models are async-only, so the fallback forces
- * qwen3-asr-flash rather than sending the filetrans name to chat/completions.
+ * SiliconFlow was). A failed async task falls back to the same chunked path so
+ * one bad file still produces a summary. Filetrans models are async-only, so the
+ * fallback forces qwen3-asr-flash rather than sending the filetrans name to
+ * chat/completions.
  */
 async function transcribeAliyunSmart(
   filePath: string,
@@ -485,9 +487,17 @@ async function transcribeAliyunSmart(
   if (wantsFileTrans && publicBase) {
     // The async family accepts long audio (≤2GB / ≤12h) in a single task — no
     // chunking, and the 50MB OpenAI upload cap does not apply.
-    return withTranscribeRetry(() => transcribeAliyunFile(filePath, config, publicBase));
-  }
-  if (wantsFileTrans && !publicBase) {
+    try {
+      const r = await withTranscribeRetry(() => transcribeAliyunFile(filePath, config, publicBase));
+      if (r.text.trim()) return r;
+      console.warn('[transcribe] 阿里云录音文件转写返回空文本，回退到 Qwen3-ASR-Flash base64 分片');
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      // Credential / URL-safety failures would fail the base64 path too.
+      if (/HTTP 40[13]|InvalidApiKey|不允许连接/.test(msg)) throw err;
+      console.warn(`[transcribe] 阿里云录音文件转写失败，回退到 Qwen3-ASR-Flash base64 分片（无时间戳）: ${msg}`);
+    }
+  } else if (wantsFileTrans) {
     console.warn('[transcribe] 阿里云录音文件转写（Paraformer / *-filetrans）需要公网音频地址（PUBLIC_BASE_URL / BASE_URL 未配置为公网域名），自动回退到 Qwen3-ASR-Flash base64（无时间戳）');
   }
 

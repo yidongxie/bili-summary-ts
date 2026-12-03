@@ -137,6 +137,24 @@ export function parseQwenFlashContent(json: any): string {
   return "";
 }
 
+/**
+ * Reason text for a failed async task. DashScope puts the explanation either on
+ * the task (output.code/message) or on the subtask (results[].code/message);
+ * without it the user only sees `subtask_status: "FAILED"` and no cause.
+ */
+export function describeFileTransFailure(output: any): string {
+  const out = output || {};
+  const results = Array.isArray(out.results) ? out.results : [];
+  const failed = results.find((r: any) => r?.subtask_status === "FAILED") || results[0];
+  const parts: string[] = [];
+  for (const v of [out.code, out.message, failed?.code, failed?.message]) {
+    const s = String(v ?? "").trim();
+    if (s && !parts.includes(s)) parts.push(s);
+  }
+  const detail = parts.length ? parts.join(" ") : JSON.stringify(results.length ? results : out);
+  return detail.slice(0, 300);
+}
+
 function cleanKey(apiKey: string): string {
   return String(apiKey || "").replace(/[\r\n\s]+/g, "").trim();
 }
@@ -222,7 +240,7 @@ async function pollFileTrans(origin: string, apiKey: string, taskId: string): Pr
     const status = String(json?.output?.task_status || "");
     if (status === "SUCCEEDED") return json.output;
     if (status === "FAILED" || status === "UNKNOWN" || status === "CANCELED") {
-      throw new Error(`阿里云 ASR 任务失败: ${JSON.stringify(json?.output?.results || json?.output || {}).slice(0, 300)}`);
+      throw new Error(`阿里云 ASR 任务失败 (${status}): ${describeFileTransFailure(json?.output)}`);
     }
     await sleep(interval);
     interval = Math.min(Math.round(interval * 1.5), 10000);
@@ -257,10 +275,7 @@ export async function transcribeAliyunFile(
     const output = await pollFileTrans(origin, apiKey, taskId);
     const results = Array.isArray(output?.results) ? output.results : [];
     const ok = results.find((r: any) => r?.transcription_url && r?.subtask_status !== "FAILED");
-    if (!ok) {
-      const failed = results.find((r: any) => r?.subtask_status === "FAILED") || results[0] || {};
-      throw new Error(`阿里云 ASR 转写失败: ${failed.code || ""} ${failed.message || ""}`.trim());
-    }
+    if (!ok) throw new Error(`阿里云 ASR 转写失败: ${describeFileTransFailure(output)}`);
     const json = await downloadResultJson(String(ok.transcription_url));
     return parseParaformerResult(json);
   } finally {
