@@ -161,7 +161,7 @@ export function GlobalSearch({ open, onClose, onPick }: GlobalSearchProps) {
   const trimmed = query.trim();
 
   return (
-    <div className="dialog-overlay fixed inset-0 z-50 flex items-start justify-center pt-24 px-4" style={{ background: 'rgba(10,10,10,0.36)', backdropFilter: 'blur(2px)' }} onClick={onClose}>
+    <div className="dialog-overlay fixed inset-0 z-50 flex items-start justify-center pt-24 px-4" style={{ background: 'rgba(7,16,12,0.42)', backdropFilter: 'blur(2px)' }} onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -169,7 +169,7 @@ export function GlobalSearch({ open, onClose, onPick }: GlobalSearchProps) {
         aria-label="全局搜索"
         className="dialog-card w-full max-w-xl rounded-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+        style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }}
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b" style={{ borderColor: 'var(--hairline)' }}>
           <Search className="w-4 h-4" style={{ color: 'var(--steel)' }} />

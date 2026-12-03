@@ -321,7 +321,7 @@ export default function App() {
       <AmbientBackdrop />
 
       <div className="relative flex flex-1 overflow-hidden">
-        <div className="hidden md:block shrink-0">
+        <div className="hidden md:block shrink-0 relative z-10">
           <Sidebar
             active={navActive}
             onChange={navTo}
@@ -443,7 +443,9 @@ export default function App() {
         aria-label="主导航"
         style={{
           gridTemplateColumns: `repeat(${(user?.is_admin ? 6 : 5) + 1}, minmax(0, 1fr))`,
-          background: 'var(--canvas)',
+          background: 'color-mix(in srgb, var(--surface-elevated) 92%, transparent)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
           border: '1px solid var(--hairline)',
           boxShadow: 'var(--shadow-md)',
         }}
@@ -465,7 +467,7 @@ export default function App() {
               aria-current={active ? 'page' : undefined}
               onClick={() => navTo(item.key)}
               className="flex flex-col items-center gap-0.5 rounded-lg py-2 text-[11px] font-semibold transition-colors"
-              style={{ color: active ? 'var(--ink)' : 'var(--steel)', background: active ? 'var(--surface)' : 'transparent' }}
+              style={{ color: active ? 'var(--primary)' : 'var(--steel)', background: active ? 'var(--surface)' : 'transparent' }}
             >
               <Icon className="w-4 h-4" />
               {item.label}

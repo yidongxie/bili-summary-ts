@@ -14,7 +14,7 @@ export function BrandIcon({ size = 44 }: { size?: number }) {
 }
 
 export const AmbientBackdrop = React.memo(function AmbientBackdrop() {
-  return <div className="fixed inset-0 pointer-events-none" style={{ background: 'var(--canvas)' }} />;
+  return <div className="ambient-aurora" aria-hidden="true" />;
 });
 
 export const LogoMark = React.memo(function LogoMark({ size = 44 }: { size?: number }) {

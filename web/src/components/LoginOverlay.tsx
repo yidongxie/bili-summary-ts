@@ -11,12 +11,12 @@ interface LoginOverlayProps {
 }
 
 const overlayCard: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
 };
 
 const inputStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
   color: 'var(--ink)',
   borderRadius: 8,
@@ -76,7 +76,7 @@ export function LoginOverlay({ open, onClose, onSuccess }: LoginOverlayProps) {
   }
 
   return (
-    <div className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(10,10,10,0.42)' }} onClick={onClose}>
+    <div className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(7,16,12,0.48)' }} onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"

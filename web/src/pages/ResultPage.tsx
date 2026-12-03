@@ -92,8 +92,8 @@ const PROCESS_STEPS = [
   '即将完成...',
 ];
 
-const pageBg = 'var(--canvas)';
-const cardBg = 'var(--canvas)';
+const pageBg = 'transparent';
+const cardBg = 'var(--surface-elevated)';
 const mutedBg = 'var(--surface)';
 const border = 'var(--hairline)';
 const fg = 'var(--ink)';
@@ -114,9 +114,10 @@ function DarkButton({ children, onClick, variant = 'ghost', disabled }: { childr
       onClick={onClick}
       className="inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition disabled:opacity-60"
       style={{
-        background: 'var(--canvas)',
-        color: disabled ? 'var(--muted)' : 'var(--ink)',
-        border: '1px solid var(--hairline)',
+        background: variant === 'primary' ? 'var(--grad-primary)' : 'var(--surface-elevated)',
+        color: disabled ? 'var(--muted)' : variant === 'primary' ? 'var(--on-primary)' : 'var(--ink)',
+        border: variant === 'primary' ? '1px solid transparent' : '1px solid var(--hairline)',
+        boxShadow: variant === 'primary' ? '0 2px 10px var(--primary-glow)' : undefined,
       }}
     >
       {children}
@@ -597,7 +598,7 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
                   <div className="font-semibold text-sm">{meta.title}</div>
                   <div className="text-xs" style={{ color: muted }}>{getHost(meta.link)} · {formatDuration(meta.duration || 0)}</div>
                   <div className="flex flex-wrap gap-2">
-                    <span className="rounded-full px-2 py-1 text-xs" style={{ background: 'rgba(5,150,105,.12)', color: '#047857' }}>✅ 已完成</span>
+                    <span className="badge badge-success">✅ 已完成</span>
                     <span className="rounded-full px-2 py-1 text-xs" style={{ background: mutedBg, color: 'var(--steel)' }}>{chapters.length} 个章节</span>
                   </div>
                 </div>
@@ -700,7 +701,7 @@ function LoadingState({ progress, onBack }: { progress: string; onBack: () => vo
               className="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors duration-300"
               style={{
                 color: isDone(i, current) ? fg : isActive(i, current) ? fg : muted,
-                background: isDone(i, current) ? 'rgba(0,212,164,0.08)' : isActive(i, current) ? 'var(--surface)' : 'transparent',
+                background: isDone(i, current) ? 'rgba(16,185,129,0.08)' : isActive(i, current) ? 'var(--surface)' : 'transparent',
                 border: isActive(i, current) ? '1px solid var(--hairline)' : '1px solid transparent',
               }}
             >
@@ -722,7 +723,7 @@ function LoadingState({ progress, onBack }: { progress: string; onBack: () => vo
 }
 
 function ErrorState({ error, onBack, onRetry, onCopy }: { error: string; onBack: () => void; onRetry: () => void; onCopy: () => void }) {
-  return <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}><div className="max-w-lg rounded-3xl p-8 text-center space-y-4" style={darkCardStyle}><h2 className="text-lg font-semibold">处理失败</h2><p className="text-sm" style={{ color: 'hsl(220 10% 65%)' }}>{error}</p><div className="flex flex-wrap justify-center gap-2"><DarkButton variant="primary" onClick={onRetry}><RefreshCw className="w-4 h-4" />重试</DarkButton><DarkButton onClick={onCopy}><Copy className="w-4 h-4" />复制错误</DarkButton><DarkButton onClick={onBack}>返回</DarkButton></div></div></main>;
+  return <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}><div className="max-w-lg rounded-3xl p-8 text-center space-y-4" style={darkCardStyle}><h2 className="text-lg font-semibold">处理失败</h2><p className="text-sm" style={{ color: 'var(--steel)' }}>{error}</p><div className="flex flex-wrap justify-center gap-2"><DarkButton variant="primary" onClick={onRetry}><RefreshCw className="w-4 h-4" />重试</DarkButton><DarkButton onClick={onCopy}><Copy className="w-4 h-4" />复制错误</DarkButton><DarkButton onClick={onBack}>返回</DarkButton></div></div></main>;
 }
 
 function NoDataState({ onBack, link }: { onBack: () => void; link?: string }) {
@@ -743,7 +744,7 @@ const SummaryTab = memo(function SummaryTab({ notes, copied, setCopied, rewriteP
   // when the summary text itself changes.
   const html = useMemo(() => markdownToHtml(notes), [notes]);
   async function copyNotes() { await copyText(notes); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-  return <div className="space-y-6"><div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} /><div className="mt-4 flex flex-wrap items-center gap-2"><DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton><DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><div className="ml-auto flex gap-2"><select value={rewritePlatform} onChange={(e) => setRewritePlatform(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>公众号</option><option>小红书</option><option>微博</option><option>博客</option></select><DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton></div></div>{rewriteText && <div className="mt-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{rewriteText}</div>}</div>;
+  return <div className="space-y-6"><div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} /><div className="mt-4 flex flex-wrap items-center gap-2"><DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton><DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><div className="ml-auto flex gap-2"><select value={rewritePlatform} onChange={(e) => setRewritePlatform(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--surface-elevated)', color: fg, border: `1px solid ${border}` }}><option>公众号</option><option>小红书</option><option>微博</option><option>博客</option></select><DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton></div></div>{rewriteText && <div className="mt-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{rewriteText}</div>}</div>;
 });
 
 const ArticleTab = memo(function ArticleTab({ article, generating, onGenerate }: { article: string; generating: boolean; onGenerate: () => void }) {
@@ -814,7 +815,7 @@ const SubtitlesTab = memo(function SubtitlesTab({ segments, duration, language, 
         <DarkButton onClick={() => copyText(txt)}><Copy className="w-4 h-4" />复制全部</DarkButton>
         <DarkButton onClick={() => downloadText('subtitles.srt', buildSrt(timed))}><Download className="w-4 h-4" />导出 SRT</DarkButton>
         <DarkButton onClick={() => downloadText('subtitles.md', markdown, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton>
-        <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>English</option><option>日本語</option><option>한국어</option><option>繁體中文</option><option>Français</option><option>Deutsch</option><option>Español</option></select>
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--surface-elevated)', color: fg, border: `1px solid ${border}` }}><option>English</option><option>日本語</option><option>한국어</option><option>繁體中文</option><option>Français</option><option>Deutsch</option><option>Español</option></select>
         <DarkButton variant="primary" onClick={onTranslate} disabled={translating}>{translating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}开始翻译</DarkButton>
         <label className="ml-auto inline-flex items-center gap-1.5 text-xs" style={{ color: muted }}>
           <input type="checkbox" checked={autoFollow} onChange={(e) => setAutoFollow(e.target.checked)} />
@@ -824,7 +825,7 @@ const SubtitlesTab = memo(function SubtitlesTab({ segments, duration, language, 
       {translation && <div className="mb-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{translation}</div>}
       <div ref={listRef} onScroll={handleListScroll} className="max-h-[500px] overflow-y-auto divide-y" style={{ borderColor: border }}>
         {formatted.map((line, i) => (
-          <div key={i} id={'subtitle-' + Math.floor(line.from)} data-idx={i} onClick={(e) => { const sel = window.getSelection(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) return; seek?.(line.from); }} className="flex items-start gap-4 px-4 py-3 cursor-pointer transition-colors" style={{ background: i === activeIdx ? 'rgba(0,212,164,0.12)' : undefined }}>
+          <div key={i} id={'subtitle-' + Math.floor(line.from)} data-idx={i} onClick={(e) => { const sel = window.getSelection(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) return; seek?.(line.from); }} className="flex items-start gap-4 px-4 py-3 cursor-pointer transition-colors" style={{ background: i === activeIdx ? 'rgba(16,185,129,0.12)' : undefined }}>
             <span className="w-24 shrink-0 font-mono text-xs tabular-nums" style={{ color: muted }}>[{subtitleTimestamp(line.from)}]</span>
             <span className="min-w-0 flex-1 text-sm leading-relaxed" style={{ color: fg }}>{line.text}</span>
           </div>

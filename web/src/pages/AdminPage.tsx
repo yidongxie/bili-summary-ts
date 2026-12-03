@@ -7,7 +7,7 @@ interface AdminPageProps {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
 };
 

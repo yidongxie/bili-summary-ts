@@ -37,7 +37,7 @@ export function PromptModal({ open, title, label, defaultValue = '', placeholder
   return (
     <div
       className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
-      style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(7,16,12,0.48)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
@@ -47,7 +47,7 @@ export function PromptModal({ open, title, label, defaultValue = '', placeholder
         aria-label={title}
         className='dialog-card w-full max-w-sm rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+        style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>{title}</h3>
@@ -64,7 +64,7 @@ export function PromptModal({ open, title, label, defaultValue = '', placeholder
           onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
           placeholder={placeholder}
           className='w-full rounded-md px-3 py-2 text-sm outline-none'
-          style={{ background: 'var(--canvas)', color: 'var(--ink)', border: '1px solid var(--hairline)' }}
+          style={{ background: 'var(--surface-elevated)', color: 'var(--ink)', border: '1px solid var(--hairline)' }}
         />
         <div className='flex justify-end gap-2'>
           <button type='button' onClick={onClose} className='px-4 py-2 rounded-full text-sm font-medium' style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--hairline)' }}>

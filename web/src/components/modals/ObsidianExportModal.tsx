@@ -30,7 +30,7 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
   return (
     <div
       className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4"
-      style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(7,16,12,0.48)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
@@ -41,7 +41,7 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
         className="dialog-card w-full max-w-lg rounded-lg p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
         style={{
-          background: 'var(--canvas)',
+          background: 'var(--surface-elevated)',
           border: '1px solid var(--hairline)',
         }}
       >
@@ -68,7 +68,7 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
               如果 Obsidian 只创建了标题或空笔记，请在 Obsidian 里按{' '}
               <kbd
                 className="px-1.5 py-0.5 rounded text-xs font-mono"
-                style={{ background: 'rgba(0,0,0,0.05)', border: '1px solid rgba(0,0,0,0.10)' }}
+                style={{ background: 'var(--surface)', border: '1px solid var(--hairline)' }}
               >
                 Ctrl+V
               </kbd>{' '}
@@ -81,7 +81,7 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
             style={{
               background: 'rgba(245,158,11,0.08)',
               border: '1px solid rgba(245,158,11,0.30)',
-              color: '#92400e',
+              color: 'var(--brand-warn)',
             }}
           >
             <div className="font-semibold mb-1">⚠ 浏览器拦截了剪贴板</div>

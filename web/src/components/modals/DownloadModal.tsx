@@ -88,7 +88,7 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
   return (
     <div
       className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
-      style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(7,16,12,0.48)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
@@ -98,7 +98,7 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
         aria-label={isBili ? '下载视频' : '下载音频'}
         className='dialog-card w-full max-w-md rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+        style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <div className='min-w-0'>

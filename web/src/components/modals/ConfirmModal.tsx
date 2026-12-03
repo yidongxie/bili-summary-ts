@@ -17,7 +17,7 @@ export function ConfirmModal({ open, title, message, confirmLabel = '确认', da
   return (
     <div
       className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
-      style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(7,16,12,0.48)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
@@ -27,7 +27,7 @@ export function ConfirmModal({ open, title, message, confirmLabel = '确认', da
         aria-label={title}
         className='dialog-card w-full max-w-sm rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+        style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>{title}</h3>

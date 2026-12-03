@@ -17,12 +17,12 @@ interface SettingsPageProps {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
 };
 
 const inputStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
   color: 'var(--ink)',
   borderRadius: '0.625rem',
@@ -256,7 +256,7 @@ export function SettingsPage({
             type="button"
             onClick={() => { setStatus(null); void loadConfig(); }}
             className="px-2.5 py-1 rounded-full font-medium"
-            style={{ background: 'var(--canvas)', border: '1px solid rgba(239,68,68,0.3)' }}
+            style={{ background: 'var(--surface-elevated)', border: '1px solid rgba(239,68,68,0.3)' }}
           >
             重试加载
           </button>
@@ -328,7 +328,7 @@ export function SettingsPage({
               粘贴内容需包含类似下面格式的一行（Netscape cookies.txt 或 header 格式均可，可直接整段粘贴）：
               <div
                 className="mt-1 rounded px-2 py-1 overflow-x-auto whitespace-pre"
-                style={{ background: 'rgba(0,0,0,0.05)', fontFamily: '"Geist Mono", monospace', fontSize: 11 }}
+                style={{ background: 'var(--surface)', fontFamily: '"Geist Mono", monospace', fontSize: 11 }}
               >
                 bilibili.com&#9;TRUE&#9;/&#9;FALSE&#9;2147483647&#9;SESSDATA&#9;你的SESSDATA值
               </div>
@@ -398,7 +398,7 @@ export function SettingsPage({
               <div className="mt-2 flex items-center gap-2">
                 <code
                   className="flex-1 truncate rounded-md px-3 py-2 text-xs"
-                  style={{ background: 'rgba(0,0,0,0.05)', fontFamily: '"Geist Mono", monospace', color: 'var(--ink)' }}
+                  style={{ background: 'var(--surface)', fontFamily: '"Geist Mono", monospace', color: 'var(--ink)' }}
                 >
                   {apiToken}
                 </code>

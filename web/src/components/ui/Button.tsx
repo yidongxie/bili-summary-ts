@@ -9,17 +9,18 @@ interface ButtonProps extends PropsWithChildren, ButtonHTMLAttributes<HTMLButton
 
 const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
   primary: {
-    background: 'var(--primary)',
+    background: 'var(--grad-primary)',
     color: 'var(--on-primary)',
-    border: '1px solid var(--primary)',
+    border: '1px solid transparent',
+    boxShadow: '0 2px 10px var(--primary-glow)',
   },
   accent: {
-    background: 'var(--brand-green)',
-    color: 'var(--primary)',
-    border: '1px solid var(--brand-green)',
+    background: 'var(--brand-green-deep)',
+    color: 'var(--on-primary)',
+    border: '1px solid transparent',
   },
   secondary: {
-    background: 'transparent',
+    background: 'var(--surface-elevated)',
     color: 'var(--ink)',
     border: '1px solid var(--hairline)',
   },
@@ -31,12 +32,12 @@ const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
   danger: {
     background: 'transparent',
     color: 'var(--brand-error)',
-    border: '1px solid rgba(212,86,86,0.35)',
+    border: '1px solid rgba(225,29,72,0.35)',
   },
   success: {
-    background: 'var(--brand-green)',
-    color: 'var(--primary)',
-    border: '1px solid var(--brand-green)',
+    background: 'var(--brand-green-deep)',
+    color: 'var(--on-primary)',
+    border: '1px solid transparent',
   },
 };
 

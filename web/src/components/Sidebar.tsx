@@ -63,8 +63,8 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
       className="flex flex-col py-5 px-3 gap-1 border-r shrink-0"
       style={{
         width: 224,
-        background: 'var(--canvas)',
-        borderColor: 'var(--hairline)',
+        background: 'linear-gradient(180deg, var(--side-bg), var(--side-bg-deep))',
+        borderColor: 'var(--side-border)',
       }}
     >
       <button
@@ -75,8 +75,8 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
       >
         <LogoMark size={38} />
         <div>
-          <div className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>BiliStudy</div>
-          <div className="text-xs font-mono" style={{ color: 'var(--stone)' }}>AI learning docs</div>
+          <div className="text-sm font-semibold" style={{ color: 'var(--side-ink)' }}>BiliStudy</div>
+          <div className="text-xs font-mono" style={{ color: 'var(--side-faint)' }}>AI learning docs</div>
         </div>
       </button>
 
@@ -89,17 +89,18 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
             type="button"
             aria-current={isActive ? 'page' : undefined}
             onClick={() => onChange(item.key)}
-            className="relative flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors duration-150 text-left"
-            style={{
-              background: isActive ? 'var(--surface)' : 'transparent',
-              border: `1px solid ${isActive ? 'var(--hairline)' : 'transparent'}`,
-            }}
+            className={`side-item relative flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors duration-150 text-left${isActive ? ' active' : ''}`}
           >
-            {isActive && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full" style={{ background: 'var(--brand-green)' }} />}
-            <Icon className="w-4 h-4 shrink-0" style={{ color: isActive ? 'var(--ink)' : 'var(--steel)' }} />
+            {isActive && (
+              <span
+                className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full"
+                style={{ background: 'linear-gradient(180deg, #34d399, #0d9488)' }}
+              />
+            )}
+            <Icon className="w-4 h-4 shrink-0" style={{ color: isActive ? '#34d399' : 'var(--side-muted)' }} />
             <span className="min-w-0">
-              <span className="block text-sm font-medium leading-tight" style={{ color: isActive ? 'var(--ink)' : 'var(--steel)' }}>{item.label}</span>
-              {item.sub && <span className="block text-[11px] font-mono leading-tight" style={{ color: 'var(--stone)' }}>{item.sub}</span>}
+              <span className="block text-sm font-medium leading-tight" style={{ color: isActive ? 'var(--side-ink)' : 'var(--side-muted)' }}>{item.label}</span>
+              {item.sub && <span className="block text-[11px] font-mono leading-tight" style={{ color: 'var(--side-faint)' }}>{item.sub}</span>}
             </span>
           </button>
         );
@@ -113,7 +114,7 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
             role="menu"
             aria-label="账户菜单"
             className="dialog-card absolute left-0 right-0 bottom-full mb-2 rounded-lg p-1"
-            style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+            style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }}
           >
             <button
               type="button"
@@ -155,16 +156,15 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
           onClick={handleUserButton}
           aria-haspopup={user ? 'menu' : undefined}
           aria-expanded={user ? menuOpen : undefined}
-          className="flex items-center gap-3 rounded-md px-3 py-2 text-left w-full"
+          className="side-user-btn flex items-center gap-3 rounded-md px-3 py-2 text-left w-full"
           title={user ? user.display_name || user.email : '登录'}
-          style={{ background: 'var(--surface)', border: '1px solid var(--hairline)' }}
         >
-          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)', color: 'var(--ink)' }}>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--side-active)', border: '1px solid var(--side-border)', color: '#a7f3d0' }}>
             {user ? <span className="text-xs font-semibold">{(user.display_name || user.email).slice(0, 1).toUpperCase()}</span> : <User className="w-4 h-4" />}
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-medium truncate" style={{ color: 'var(--ink)' }}>{user ? user.display_name || user.email : '注册 / 登录'}</div>
-            <div className="text-[11px]" style={{ color: 'var(--stone)' }}>{user ? '账户与设置' : '点击登录'}</div>
+            <div className="text-xs font-medium truncate" style={{ color: 'var(--side-ink)' }}>{user ? user.display_name || user.email : '注册 / 登录'}</div>
+            <div className="text-[11px]" style={{ color: 'var(--side-faint)' }}>{user ? '账户与设置' : '点击登录'}</div>
           </div>
         </button>
       </div>

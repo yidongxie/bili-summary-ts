@@ -21,7 +21,7 @@ interface LearningPageProps {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
 };
 
@@ -139,7 +139,7 @@ export function LearningPage({ isLoggedIn, onShowToast }: LearningPageProps) {
             <button type="button" onClick={createPath} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-medium" style={{ background: 'var(--primary)', color: 'var(--on-primary)' }}><Plus className="w-4 h-4" /> 创建路径</button>
             <select value={selectedPath} onChange={(e) => setSelectedPath(e.target.value)} className="rounded-md px-3 py-2 text-sm" style={cardStyle}>{paths.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
             <select value={selectedItem} onChange={(e) => setSelectedItem(e.target.value)} className="rounded-md px-3 py-2 text-sm" style={cardStyle}>{library.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}</select>
-            <button type="button" onClick={addItem} className="px-3 py-2 rounded-full text-sm font-medium" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>加入路径</button>
+            <button type="button" onClick={addItem} className="px-3 py-2 rounded-full text-sm font-medium" style={{ background: 'var(--surface-elevated)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>加入路径</button>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {paths.map((path) => (
@@ -166,7 +166,7 @@ export function LearningPage({ isLoggedIn, onShowToast }: LearningPageProps) {
               <h3 className="font-bold" style={{ color: 'var(--ink)' }}>{item.front}</h3>
               <p className="text-sm mt-2" style={{ color: 'var(--steel)' }}>{item.back}</p>
               <div className="flex flex-wrap gap-2 mt-3 text-xs">
-                {[['忘记', 1], ['模糊', 3], ['记得', 4], ['熟练', 5]].map(([label, q]: any) => <button key={label} type="button" onClick={() => gradeReview(item.id, q)} className="px-3 py-1.5 rounded-lg" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>{label}</button>)}
+                {[['忘记', 1], ['模糊', 3], ['记得', 4], ['熟练', 5]].map(([label, q]: any) => <button key={label} type="button" onClick={() => gradeReview(item.id, q)} className="px-3 py-1.5 rounded-lg" style={{ background: 'var(--surface-elevated)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>{label}</button>)}
               </div>
             </div>
           )) : <div className="rounded-lg p-8 text-center" style={{ ...cardStyle, color: 'var(--steel)' }}>今天没有待复习内容。</div>}

@@ -10,11 +10,11 @@ interface GlassCardProps extends PropsWithChildren {
 
 const variants: Record<GlassCardVariant, React.CSSProperties> = {
   default: {
-    background: 'var(--canvas)',
+    background: 'var(--surface-elevated)',
     border: '1px solid var(--hairline)',
   },
   readable: {
-    background: 'var(--canvas)',
+    background: 'var(--surface-elevated)',
     border: '1px solid var(--hairline)',
   },
   subtle: {

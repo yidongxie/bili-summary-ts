@@ -120,7 +120,7 @@ export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: T
   }, [allItems, addSearch]);
 
   return (
-    <div className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4' style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
+    <div className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4' style={{ background: 'rgba(7,16,12,0.48)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
       <div
         ref={dialogRef}
         role='dialog'
@@ -128,7 +128,7 @@ export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: T
         aria-label={theme?.name || '主题详情'}
         className='dialog-card w-full max-w-2xl rounded-lg p-6 flex flex-col gap-4 max-h-[85vh]'
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+        style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <div className='min-w-0'>

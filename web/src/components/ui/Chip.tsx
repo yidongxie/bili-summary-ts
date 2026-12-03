@@ -8,9 +8,9 @@ interface ChipProps extends PropsWithChildren, ButtonHTMLAttributes<HTMLButtonEl
 }
 
 const tones: Record<ChipTone, { color: string; bg: string; border: string; activeBg: string; activeBorder: string }> = {
-  blue: { color: 'var(--brand-tag)', bg: 'rgba(55,114,207,0.15)', border: 'rgba(55,114,207,0.18)', activeBg: 'var(--primary)', activeBorder: 'var(--primary)' },
-  green: { color: 'var(--primary)', bg: 'var(--brand-green)', border: 'var(--brand-green)', activeBg: 'var(--brand-green)', activeBorder: 'var(--brand-green)' },
-  red: { color: 'var(--brand-error)', bg: 'rgba(212,86,86,0.08)', border: 'rgba(212,86,86,0.24)', activeBg: 'var(--brand-error)', activeBorder: 'var(--brand-error)' },
+  blue: { color: 'var(--brand-tag)', bg: 'rgba(2,132,199,0.10)', border: 'rgba(2,132,199,0.18)', activeBg: 'var(--primary)', activeBorder: 'var(--primary)' },
+  green: { color: 'var(--brand-green-deep)', bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.25)', activeBg: 'var(--brand-green-deep)', activeBorder: 'var(--brand-green-deep)' },
+  red: { color: 'var(--brand-error)', bg: 'rgba(225,29,72,0.08)', border: 'rgba(225,29,72,0.24)', activeBg: 'var(--brand-error)', activeBorder: 'var(--brand-error)' },
   gray: { color: 'var(--steel)', bg: 'var(--surface)', border: 'var(--hairline)', activeBg: 'var(--primary)', activeBorder: 'var(--primary)' },
 };
 

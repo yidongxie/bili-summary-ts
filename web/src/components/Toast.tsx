@@ -36,7 +36,7 @@ export const Toast = React.memo(function Toast({ toast, onClose }: ToastProps) {
   return (
     <div
       className="toast-in max-w-sm rounded-lg px-4 py-3 text-sm font-medium pointer-events-auto"
-      style={{ background: 'var(--canvas)', color: tone.color, border: `1px solid ${tone.border}`, boxShadow: 'rgba(0,0,0,0.08) 0px 4px 12px' }}
+      style={{ background: 'var(--surface-elevated)', color: tone.color, border: `1px solid ${tone.border}`, boxShadow: 'var(--shadow-md)' }}
       onClick={onClose}
       role={toast.type === 'error' ? 'alert' : 'status'}
     >

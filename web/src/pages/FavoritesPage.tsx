@@ -41,14 +41,14 @@ interface FavoritesPageProps {
 }
 
 const inputBoxStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
-  
-  boxShadow: 'inset 0 1px 0 var(--canvas)',
+
+  boxShadow: 'var(--shadow-xs)',
 };
 
 const selectStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
   borderRadius: '0.625rem',
   padding: '0.5rem 2rem 0.5rem 0.75rem',
@@ -56,14 +56,14 @@ const selectStyle: React.CSSProperties = {
   color: 'var(--ink)',
   outline: 'none',
   appearance: 'none',
-  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235b8fae' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236f847b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
   backgroundRepeat: 'no-repeat',
   backgroundPosition: 'right 0.6rem center',
   cursor: 'pointer',
 };
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
 };
 
@@ -99,7 +99,7 @@ function CoverFallback({ item }: { item: LibraryItem }) {
       <div className="flex items-center gap-2">
         <div
           className="w-9 h-9 rounded-md flex items-center justify-center text-base font-black"
-          style={{ background: 'var(--canvas)', color: 'var(--ink)' }}
+          style={{ background: 'var(--surface)', color: 'var(--ink)' }}
         >
           {titleInitial(item.title)}
         </div>
@@ -601,13 +601,13 @@ export function FavoritesPage({
 
       {isLoggedIn && (
         <div className="max-w-5xl mt-3 flex flex-wrap items-center gap-2 text-xs">
-          <button type="button" onClick={handleReindex} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
+          <button type="button" onClick={handleReindex} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--surface-elevated)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
             <RefreshCw className="w-3 h-3" /> 重建索引
           </button>
-          <button type="button" onClick={handleReindexEmbeddings} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
+          <button type="button" onClick={handleReindexEmbeddings} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--surface-elevated)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
             <RefreshCw className="w-3 h-3" /> 重建语义索引
           </button>
-          <button type="button" onClick={() => setTagManagerOpen(true)} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
+          <button type="button" onClick={() => setTagManagerOpen(true)} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--surface-elevated)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
             <Tags className="w-3 h-3" /> 标签管理
           </button>
           {selectedIds.length > 0 && (
@@ -674,7 +674,7 @@ export function FavoritesPage({
               type="button"
               onClick={() => reload(query.trim(), category, tag, page, sort)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium"
-              style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}
+              style={{ background: 'var(--surface-elevated)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}
             >
               <RefreshCw className="w-3 h-3" /> 重试
             </button>

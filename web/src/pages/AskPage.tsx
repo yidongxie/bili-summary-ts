@@ -131,7 +131,7 @@ export function AskPage({ onOpenCitation, onShowToast }: AskPageProps) {
                   {item.error ? (
                     <div className="text-sm px-3 py-2 rounded-md" style={{ color: 'var(--brand-error)', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.20)' }}>{item.error}</div>
                   ) : item.answer ? (
-                    <div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }} dangerouslySetInnerHTML={{ __html: markdownToHtml(item.answer) }} />
+                    <div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }} dangerouslySetInnerHTML={{ __html: markdownToHtml(item.answer) }} />
                   ) : null}
                   {item.citations.length > 0 && (
                     <div className="flex flex-wrap gap-2">

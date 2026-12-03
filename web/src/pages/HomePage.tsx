@@ -118,13 +118,12 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, onOpenLibrary, refr
   }
 
   return (
-    <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-8 sm:py-12 gap-8" style={{ justifyContent: 'safe center' }}>
+    <main className="stagger-in flex-1 flex flex-col items-center px-4 sm:px-6 py-8 sm:py-12 gap-8" style={{ justifyContent: 'safe center' }}>
       {/* Brand */}
       <div className="text-center space-y-3 max-w-xl">
-        <img src="/brand-icon.svg" alt="BiliStudy" className="mx-auto h-16 w-16 rounded-xl" />
+        <img src="/brand-icon.svg" alt="BiliStudy" className="mx-auto h-16 w-16 rounded-xl" style={{ boxShadow: 'var(--shadow-md)' }} />
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight" style={{ color: 'var(--ink)', letterSpacing: '-0.025em' }}>
-          把视频变成
-          <span style={{ background: 'linear-gradient(135deg, var(--brand-green), #06b6d4)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>可复习的学习笔记</span>
+          把视频变成<span className="grad-text">可复习的学习笔记</span>
         </h1>
         <p className="text-sm" style={{ color: 'var(--steel)', lineHeight: 1.6 }}>
           粘贴 B 站视频或小宇宙播客链接，AI 自动转写 + 结构化总结，支持导出 Markdown / PDF / Obsidian
@@ -147,7 +146,7 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, onOpenLibrary, refr
 
       {/* Main composer */}
       <div className="w-full max-w-2xl">
-        <div className="input-glow" style={isFocused ? { borderColor: 'var(--brand-green)', boxShadow: '0 0 0 4px rgba(0,212,164,0.12), 0 4px 24px rgba(55,114,207,0.12)' } : undefined}>
+        <div className="input-glow">
           <div className="flex items-center gap-3 px-5 py-3">
             <Sparkles className="w-5 h-5 shrink-0 transition-colors" style={{ color: isFocused ? 'var(--brand-green)' : 'var(--muted)' }} />
             <input
@@ -188,11 +187,12 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, onOpenLibrary, refr
               type="button"
               onClick={() => setMode(m.key)}
               aria-pressed={mode === m.key}
-              className="text-xs px-3 py-1.5 rounded-full transition-colors"
+              className="text-xs px-3 py-1.5 rounded-full transition-all"
               style={{
-                background: mode === m.key ? 'var(--primary)' : 'var(--surface)',
+                background: mode === m.key ? 'var(--grad-primary)' : 'var(--surface-elevated)',
                 color: mode === m.key ? 'var(--on-primary)' : 'var(--steel)',
-                border: `1px solid ${mode === m.key ? 'var(--primary)' : 'var(--hairline)'}`,
+                border: `1px solid ${mode === m.key ? 'transparent' : 'var(--hairline)'}`,
+                boxShadow: mode === m.key ? '0 2px 8px var(--primary-glow)' : undefined,
               }}
             >
               {m.label}
@@ -201,7 +201,7 @@ export function HomePage({ isLoggedIn, onSubmit, onOpenItem, onOpenLibrary, refr
         </div>
 
         {hint && (
-          <div role="status" className="mt-3 px-4 py-2.5 rounded-lg text-xs font-medium" style={{ background: 'rgba(251,146,60,0.10)', border: '1px solid rgba(251,146,60,0.28)', color: '#b45309' }}>
+          <div role="status" className="mt-3 px-4 py-2.5 rounded-lg text-xs font-medium" style={{ background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.32)', color: 'var(--brand-warn)' }}>
             {hint}
           </div>
         )}

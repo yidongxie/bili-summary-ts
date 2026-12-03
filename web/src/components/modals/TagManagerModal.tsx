@@ -46,7 +46,7 @@ export function TagManagerModal({ tags, onClose, onRefresh, onShowToast }: TagMa
 
   return (
     <>
-    <div className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
+    <div className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(7,16,12,0.48)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -54,7 +54,7 @@ export function TagManagerModal({ tags, onClose, onRefresh, onShowToast }: TagMa
         aria-label="标签管理"
         className="dialog-card w-full max-w-lg rounded-lg p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+        style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)' }}
       >
         <div>
           <h3 className="text-base font-bold" style={{ color: 'var(--ink)' }}>标签管理</h3>
