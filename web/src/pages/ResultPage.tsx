@@ -93,20 +93,18 @@ const PROCESS_STEPS = [
 ];
 
 const pageBg = 'var(--canvas)';
+const cardBg = 'var(--canvas)';
+const mutedBg = 'var(--surface)';
 const border = 'var(--hairline)';
 const fg = 'var(--ink)';
 const muted = 'var(--steel)';
+const primary = 'var(--primary)';
 
 const darkCardStyle: CSSProperties = {
-  background: 'var(--surface-elevated)',
+  background: cardBg,
   border: `1px solid ${border}`,
-  borderRadius: 'var(--radius-sm)',
 };
-const darkSubtleStyle: CSSProperties = {
-  background: 'var(--surface)',
-  border: '1px solid var(--hairline-soft)',
-  borderRadius: 'var(--radius-xs)',
-};
+const darkSubtleStyle: CSSProperties = { background: mutedBg, border: `1px solid ${border}` };
 
 function DarkButton({ children, onClick, variant = 'ghost', disabled }: { children: ReactNode; onClick?: () => void; variant?: 'ghost' | 'primary'; disabled?: boolean }) {
   return (
@@ -114,12 +112,12 @@ function DarkButton({ children, onClick, variant = 'ghost', disabled }: { childr
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium tracking-wide transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      style={
-        variant === 'primary'
-          ? { background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)', borderRadius: 'var(--radius-xs)' }
-          : { background: 'transparent', color: disabled ? 'var(--muted)' : 'var(--ink)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }
-      }
+      className="inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition disabled:opacity-60"
+      style={{
+        background: 'var(--canvas)',
+        color: disabled ? 'var(--muted)' : 'var(--ink)',
+        border: '1px solid var(--hairline)',
+      }}
     >
       {children}
     </button>
@@ -522,55 +520,29 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
   if (!result || !meta || (!result.summary && !result.transcript && !subtitles.length)) return <NoDataState onBack={onBack} link={meta?.link} />;
 
   return (
-    <main className="min-h-full overflow-y-auto px-5 sm:px-8 py-6 sm:py-10" style={{ background: pageBg, color: fg }}>
-      <div className="mx-auto max-w-6xl space-y-8">
-        <header>
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1 text-xs tracking-wide transition-colors hover:underline underline-offset-4"
-              style={{ color: 'var(--steel)' }}
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> 返回
-            </button>
-            <span style={{ color: 'var(--muted)' }}>·</span>
-            <span className="kicker" style={{ color: 'var(--accent)' }}>讲义 · Study Note</span>
-            <span style={{ color: 'var(--muted)' }}>·</span>
-            <span className="kicker" style={{ color: 'var(--muted)' }}>{getPlatformLabel(result)}</span>
-            <div className="ml-auto flex items-center gap-2 flex-wrap">
-              {savedItemId && (
-                <DarkButton onClick={() => { copyText(window.location.origin + window.location.pathname + '#/item/' + savedItemId).then(() => onShowToast('链接已复制', 'ok')); }}><Copy className="w-3.5 h-3.5" />复制链接</DarkButton>
-              )}
-              <DarkButton onClick={() => setReRunKey((n) => n + 1)}><RefreshCw className="w-3.5 h-3.5" />重新总结</DarkButton>
-              {result.type === 'bilibili' && result.video?.bvid && !result.video.bvid.startsWith('http') && (
-                <DarkButton onClick={() => setDownloadTarget({ kind: 'bilibili', bvid: result.video!.bvid, title: result.video!.title })}><Download className="w-3.5 h-3.5" />下载视频</DarkButton>
-              )}
-              {result.type === 'xiaoyuzhou' && (result.podcast?.audioUrl || result.podcast?.id) && (
-                <DarkButton onClick={() => setDownloadTarget({ kind: 'xiaoyuzhou', urlOrId: result.podcast?.id || result.podcast?.audioUrl || '', title: result.podcast?.title })}><Download className="w-3.5 h-3.5" />下载音频</DarkButton>
-              )}
-              {meta.link && <a href={meta.link} target="_blank" rel="noreferrer" className="hidden sm:inline-flex items-center gap-1 px-3 py-2 text-xs tracking-wide" style={{ ...darkSubtleStyle, color: 'var(--ink)', border: '1px solid var(--hairline)' }}><ExternalLink className="w-3.5 h-3.5" />查看原视频</a>}
-            </div>
-          </div>
-          <h1 className="serif-display mt-4 text-[26px] sm:text-[34px] leading-[1.3]" style={{ color: 'var(--ink)' }}>
-            {meta.title || '视频总结'}
-          </h1>
-          <div className="mt-3 flex items-center gap-3 flex-wrap">
-            <span className="kicker" style={{ color: 'var(--stone)' }}>{getHost(meta.link)}</span>
-            <span style={{ color: 'var(--muted)' }}>·</span>
-            <span className="kicker" style={{ color: 'var(--stone)' }}>{formatDuration(meta.duration || 0)}</span>
-            <span style={{ color: 'var(--muted)' }}>·</span>
-            <span className="kicker" style={{ color: 'var(--brand-green-deep)' }}>已完成</span>
-            <span style={{ color: 'var(--muted)' }}>·</span>
-            <span className="kicker" style={{ color: 'var(--stone)' }}>{chapters.length} 个章节</span>
-          </div>
-          <div className="rule-double mt-6" />
-        </header>
+    <main className="min-h-full overflow-y-auto px-4 sm:px-6 py-5" style={{ background: pageBg, color: fg }}>
+      <div className="mx-auto max-w-7xl space-y-5">
+        <div className="flex items-center gap-3 rounded-lg px-4 py-3 " style={darkCardStyle}>
+          <DarkButton onClick={onBack}><ArrowLeft className="w-4 h-4" />返回</DarkButton>
+          <div className="min-w-0 flex-1"><div className="truncate text-lg font-semibold">{meta.title || '视频总结'}</div></div>
+            <span className="rounded-full px-2 py-1 text-xs" style={{ background: mutedBg, color: 'var(--ink)' }}>{getPlatformLabel(result)}</span>
+            {savedItemId && (
+              <DarkButton onClick={() => { copyText(window.location.origin + window.location.pathname + '#/item/' + savedItemId).then(() => onShowToast('链接已复制', 'ok')); }}><Copy className="w-4 h-4" />复制链接</DarkButton>
+            )}
+            <DarkButton variant="primary" onClick={() => setReRunKey((n) => n + 1)}><RefreshCw className="w-4 h-4" />重新总结</DarkButton>
+          {result.type === 'bilibili' && result.video?.bvid && !result.video.bvid.startsWith('http') && (
+            <DarkButton onClick={() => setDownloadTarget({ kind: 'bilibili', bvid: result.video!.bvid, title: result.video!.title })}><Download className="w-4 h-4" />下载视频</DarkButton>
+          )}
+          {result.type === 'xiaoyuzhou' && (result.podcast?.audioUrl || result.podcast?.id) && (
+            <DarkButton onClick={() => setDownloadTarget({ kind: 'xiaoyuzhou', urlOrId: result.podcast?.id || result.podcast?.audioUrl || '', title: result.podcast?.title })}><Download className="w-4 h-4" />下载音频</DarkButton>
+          )}
+          {meta.link && <a href={meta.link} target="_blank" rel="noreferrer" className="hidden sm:inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm" style={darkSubtleStyle}><ExternalLink className="w-4 h-4" />查看原视频</a>}
+        </div>
 
-        <div className="grid gap-8 lg:grid-cols-5">
+        <div className="grid gap-6 lg:grid-cols-5">
           <aside className="lg:col-span-2">
-            <div className="lg:sticky lg:top-24 space-y-4">
-              <div className="overflow-hidden" style={darkCardStyle}>
+            <div className="lg:sticky lg:top-20 space-y-4">
+              <div className="rounded-lg overflow-hidden" style={darkCardStyle}>
                 <div className="aspect-video overflow-hidden flex items-center justify-center" style={{ background: `var(--surface)` }}>
                   {result.video?.bvid && result.type === 'bilibili' && !result.video.bvid.startsWith('http') ? (
                     streamFailed ? (
@@ -611,35 +583,38 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
                     <div ref={youtubeContainerRef} className="w-full h-full" />
                   ) : result.video?.bvid?.startsWith('http') || result.podcast?.audioUrl ? (
                     <div className="w-full p-5 flex flex-col items-center gap-4">
-                      {(result.video?.pic || result.podcast?.cover) && <img src={result.video?.pic || result.podcast?.cover} alt="封面" className="w-36 h-36 object-cover" style={{ borderRadius: 'var(--radius-xs)', boxShadow: 'rgba(36,31,23,0.18) 0 12px 32px' }} />}
+                      {(result.video?.pic || result.podcast?.cover) && <img src={result.video?.pic || result.podcast?.cover} alt="封面" className="w-36 h-36 object-cover rounded-lg shadow-lg" />}
                       <audio controls className="w-full max-w-sm" src={`/api/proxy/audio?url=${encodeURIComponent(result.video?.bvid || result.podcast?.audioUrl || '')}`} />
                     </div>
                   ) : (
                     <div className="text-center">
-                      <div className="mx-auto mb-3 size-16 flex items-center justify-center" style={{ background: 'var(--primary)', borderRadius: 'var(--radius-xs)' }}><Sparkles className="w-8 h-8" style={{ color: 'var(--on-primary)' }} /></div>
-                      <div className="text-xs" style={{ color: muted }}>视频预览区域</div>
+                      <div className="mx-auto mb-3 size-16 rounded-lg flex items-center justify-center" style={{ background: `var(--primary)` }}><Sparkles className="w-8 h-8 text-white" /></div>
+                      <div className="text-sm" style={{ color: muted }}>视频预览区域</div>
                     </div>
                   )}
                 </div>
-                <div className="p-5 space-y-2">
-                  <div className="kicker" style={{ color: 'var(--muted)' }}>本页信息 · Colophon</div>
-                  <div className="serif text-[15px] leading-relaxed" style={{ color: 'var(--ink)' }}>{meta.title}</div>
+                <div className="p-5 space-y-3">
+                  <div className="font-semibold text-sm">{meta.title}</div>
                   <div className="text-xs" style={{ color: muted }}>{getHost(meta.link)} · {formatDuration(meta.duration || 0)}</div>
+                  <div className="flex flex-wrap gap-2">
+                    <span className="rounded-full px-2 py-1 text-xs" style={{ background: 'rgba(5,150,105,.12)', color: '#047857' }}>✅ 已完成</span>
+                    <span className="rounded-full px-2 py-1 text-xs" style={{ background: mutedBg, color: 'var(--steel)' }}>{chapters.length} 个章节</span>
+                  </div>
                 </div>
               </div>
               {chapters.length > 0 && (
-                <div className="p-4 space-y-2" style={darkCardStyle}>
-                  <div className="kicker" style={{ color: 'var(--accent)' }}>章节 · Chapters</div>
-                  <div className="space-y-0.5 max-h-[320px] overflow-y-auto">
+                <div className="rounded-lg p-4 space-y-2" style={darkCardStyle}>
+                  <div className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>章节</div>
+                  <div className="space-y-1 max-h-[320px] overflow-y-auto">
                     {chapters.map((ch, i) => (
                       <button
                         key={i}
                         type="button"
                         onClick={() => seekVideo(ch.from)}
-                        className="w-full text-left px-2 py-2 transition-colors hover:bg-[var(--surface)]"
-                        style={{ color: 'var(--steel)', borderRadius: 'var(--radius-xs)', borderBottom: '1px solid var(--hairline-soft)' }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md transition-colors hover:brightness-110"
+                        style={{ color: 'var(--steel)', background: 'var(--surface)' }}
                       >
-                        <span className="block font-mono text-[11px] tabular-nums" style={{ color: 'var(--accent)' }}>{ch.timestamp}</span>
+                        <span className="block font-mono text-xs tabular-nums" style={{ color: muted }}>{ch.timestamp}</span>
                         <span className="block truncate text-xs font-medium" style={{ color: 'var(--ink)' }}>{ch.title}</span>
                         {ch.detail && <span className="block truncate text-[11px]" style={{ color: 'var(--steel)' }}>{ch.detail}</span>}
                       </button>
@@ -647,21 +622,13 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
                   </div>
                 </div>
               )}
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saved || saving}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium tracking-wide transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                style={{ background: saved ? 'var(--brand-green)' : 'var(--primary)', color: saved ? 'var(--on-primary)' : 'var(--on-primary)', border: `1px solid ${saved ? 'var(--brand-green)' : 'var(--primary)'}`, borderRadius: 'var(--radius-xs)' }}
-              >
-                <Save className="w-4 h-4" />{saved ? '已收藏' : saving ? '保存中…' : savedItemId ? '更新收藏' : '保存到收藏库'}
-              </button>
+              <DarkButton variant="primary" onClick={handleSave} disabled={saved || saving}><Save className="w-4 h-4" />{saved ? '已收藏' : saving ? '保存中…' : savedItemId ? '更新收藏' : '保存到收藏库'}</DarkButton>
 
               {onOpenItem && similarItems.length > 0 && (
-                <div className="p-4 space-y-1" style={darkCardStyle}>
-                  <div className="kicker" style={{ color: 'var(--stone)' }}>相关视频 · Related</div>
+                <div className="rounded-lg p-4 space-y-1.5" style={darkCardStyle}>
+                  <div className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>相关视频</div>
                   {similarItems.map((it) => (
-                    <button key={it.id} type="button" onClick={() => onOpenItem(it)} className="w-full text-left text-xs px-2 py-1.5 transition-colors hover:underline underline-offset-4" style={{ color: 'var(--steel)' }}>
+                    <button key={it.id} type="button" onClick={() => onOpenItem(it)} className="w-full text-left text-xs px-2.5 py-1.5 rounded-md transition-colors" style={{ color: 'var(--steel)', background: 'var(--surface)' }}>
                       <span className="block truncate">{it.title}</span>
                     </button>
                   ))}
@@ -670,7 +637,7 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
             </div>
           </aside>
 
-          <section className="lg:col-span-3 space-y-5">
+          <section className="lg:col-span-3 space-y-4">
             <TabBar active={activeTab} onChange={setActiveTab} />
             {activeTab === 'summary' && <SummaryTab notes={notes} copied={copiedNotes} setCopied={setCopiedNotes} rewritePlatform={rewritePlatform} setRewritePlatform={setRewritePlatform} rewriteText={rewriteText} onRewrite={handleRewrite} />}
             {activeTab === 'subtitles' && <SubtitlesTab segments={subtitles} duration={meta?.duration || 0} language={language} setLanguage={setLanguage} translating={translating} translation={translation} seek={seekVideo} currentTime={videoCurrentTime} onTranslate={handleTranslate} />}
@@ -699,184 +666,91 @@ function LoadingState({ progress, onBack }: { progress: string; onBack: () => vo
   const stepNames = PROCESS_STEPS.map(function pickLabel(raw: string) {
     return raw.replace(/正在(.*?)\.{3}/, '$1').replace(/。*\.*$/, '');
   });
+  const colors = ['var(--brand-green)', 'var(--brand-green-deep)', 'var(--brand-tag)', 'var(--brand-warn)', 'var(--brand-green)', 'var(--brand-green-deep)'];
   function isDone(i: number, cur: number) { return i < cur; }
   function isActive(i: number, cur: number) { return i === cur; }
   function stepPercent(cur: number) { return totalSteps ? Math.round(((cur + 0.5) / totalSteps) * 100) : 0; }
   return (
     <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}>
-      <div className="w-full max-w-md p-8" style={darkCardStyle}>
-        <div className="text-center">
-          <span className="kicker" style={{ color: 'var(--accent)' }}>Processing · 正在转录</span>
-          <h2 className="serif-display text-xl mt-2">正在处理您的视频</h2>
-          <p className="mt-2 text-sm" style={{ color: muted }}>{progress}</p>
-        </div>
-        <div className="mt-7 mb-2">
-          <div className="w-full overflow-hidden" style={{ height: 3, background: 'var(--hairline-soft)' }}>
+      <div className="w-full max-w-md rounded-lg p-8 text-center" style={darkCardStyle}>
+        <Sparkles className="w-10 h-10 mx-auto mb-4" style={{ color: 'var(--brand-green)' }} />
+        <h2 className="text-lg font-semibold">正在处理您的视频</h2>
+        <p className="mt-2 text-sm" style={{ color: muted }}>{progress}</p>
+        <div className="mt-6 mb-1">
+          {/* HeroUI-style progress bar */}
+          <div className="w-full rounded-full overflow-hidden" style={{ height: 10, background: 'var(--surface)', border: '1px solid var(--hairline)' }}>
             <div
-              className="h-full transition-all duration-700 ease-out"
+              className="h-full rounded-full transition-all duration-700 ease-out"
               style={{
                 width: `${stepPercent(current)}%`,
-                background: 'var(--accent)',
+                background: `linear-gradient(90deg,${colors[Math.max(0, current)]},${colors[Math.min(totalSteps - 1, current + 1)]})`,
               }}
             />
           </div>
         </div>
-        <div className="flex items-center justify-between text-[11px]" style={{ color: muted }}>
-          <span className="kicker">{stepNames[0]}</span>
+        <div className="flex items-center justify-between text-xs" style={{ color: muted }}>
+          <span>{stepNames[0]}</span>
           <span className="font-mono">{current + 1} / {totalSteps}</span>
-          <span className="kicker">{stepNames[totalSteps - 1]}</span>
+          <span>{stepNames[totalSteps - 1]}</span>
         </div>
-        <div className="mt-6">
+        <div className="mt-5 space-y-2 text-left">
           {PROCESS_STEPS.map((s, i) => (
             <div
               key={s}
-              className="flex items-center gap-3 px-1 py-2.5 text-sm transition-colors duration-300"
+              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors duration-300"
               style={{
                 color: isDone(i, current) ? fg : isActive(i, current) ? fg : muted,
-                borderBottom: '1px solid var(--hairline-soft)',
-                fontWeight: isActive(i, current) ? 600 : 400,
+                background: isDone(i, current) ? 'rgba(0,212,164,0.08)' : isActive(i, current) ? 'var(--surface)' : 'transparent',
+                border: isActive(i, current) ? '1px solid var(--hairline)' : '1px solid transparent',
               }}
             >
               {isDone(i, current) ? (
                 <Check className="w-4 h-4" style={{ color: 'var(--brand-green)' }} />
               ) : isActive(i, current) ? (
-                <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent)' }} />
+                <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--ink)' }} />
               ) : (
-                <Circle className="w-4 h-4 opacity-30" />
+                <Circle className="w-4 h-4 opacity-40" />
               )}
-              <span className="flex-1">{s}</span>
-              <span className="folio" style={{ color: isDone(i, current) ? 'var(--brand-green)' : 'var(--muted)' }}>{String(i + 1).padStart(2, '0')}</span>
+              {s}
             </div>
           ))}
         </div>
-        <button onClick={onBack} className="mt-6 w-full text-xs tracking-wide transition-colors hover:underline underline-offset-4" style={{ color: muted }}>取消并返回</button>
+        <button onClick={onBack} className="mt-5 text-sm" style={{ color: muted }}>取消并返回</button>
       </div>
     </main>
   );
 }
 
 function ErrorState({ error, onBack, onRetry, onCopy }: { error: string; onBack: () => void; onRetry: () => void; onCopy: () => void }) {
-  return (
-    <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}>
-      <div className="max-w-lg p-8 text-center space-y-4" style={darkCardStyle}>
-        <span className="kicker" style={{ color: 'var(--brand-error)' }}>Error · 处理中断</span>
-        <h2 className="serif-display text-xl">处理失败</h2>
-        <p className="text-sm leading-relaxed" style={{ color: muted }}>{error}</p>
-        <div className="flex flex-wrap justify-center gap-2">
-          <DarkButton variant="primary" onClick={onRetry}><RefreshCw className="w-4 h-4" />重试</DarkButton>
-          <DarkButton onClick={onCopy}><Copy className="w-4 h-4" />复制错误</DarkButton>
-          <DarkButton onClick={onBack}>返回</DarkButton>
-        </div>
-      </div>
-    </main>
-  );
+  return <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}><div className="max-w-lg rounded-3xl p-8 text-center space-y-4" style={darkCardStyle}><h2 className="text-lg font-semibold">处理失败</h2><p className="text-sm" style={{ color: 'hsl(220 10% 65%)' }}>{error}</p><div className="flex flex-wrap justify-center gap-2"><DarkButton variant="primary" onClick={onRetry}><RefreshCw className="w-4 h-4" />重试</DarkButton><DarkButton onClick={onCopy}><Copy className="w-4 h-4" />复制错误</DarkButton><DarkButton onClick={onBack}>返回</DarkButton></div></div></main>;
 }
 
 function NoDataState({ onBack, link }: { onBack: () => void; link?: string }) {
-  return (
-    <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}>
-      <div className="max-w-lg p-8 text-center" style={darkCardStyle}>
-        <Sparkles className="w-10 h-10 mx-auto mb-4" style={{ color: 'var(--accent)' }} />
-        <h2 className="serif-display text-xl">未获取到可展示内容</h2>
-        <p className="text-sm mt-2" style={{ color: muted }}>视频可能没有可用字幕，或转写服务暂时不可用。</p>
-        <div className="mt-5 flex gap-2 justify-center">
-          <DarkButton onClick={onBack}>返回首页</DarkButton>
-          {link && <a href={link} target="_blank" rel="noreferrer"><DarkButton>查看原视频</DarkButton></a>}
-        </div>
-      </div>
-    </main>
-  );
+  return <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}><div className="rounded-3xl p-8 text-center" style={darkCardStyle}><Sparkles className="w-12 h-12 mx-auto mb-4" /><h2 className="text-lg font-semibold">未获取到可展示内容</h2><div className="mt-5 flex gap-2 justify-center"><DarkButton onClick={onBack}>返回首页</DarkButton>{link && <a href={link} target="_blank" rel="noreferrer"><DarkButton>查看原视频</DarkButton></a>}</div></div></main>;
 }
 
 function TabBar({ active, onChange }: { active: TabKey; onChange: (t: TabKey) => void }) {
   const tabs = [
-    ['summary', FileText, '总结', 'Summary'], ['subtitles', Subtitles, '字幕', 'Transcript'], ['article', FileText, '文章', 'Article'],
+    ['summary', FileText, '总结'], ['subtitles', Subtitles, '字幕'], ['article', FileText, '文章'],
   ] as const;
-  return (
-    <div className="flex items-stretch gap-7 border-b" style={{ borderColor: 'var(--hairline)' }}>
-      {tabs.map(([key, Icon, label, en], i) => {
-        const isActive = active === key;
-        return (
-          <button
-            key={key}
-            onClick={() => onChange(key)}
-            aria-current={isActive ? 'page' : undefined}
-            className="flex items-center gap-1.5 pb-2.5 pt-1 text-[13px] transition-colors"
-            style={{
-              color: isActive ? 'var(--ink)' : 'var(--stone)',
-              fontWeight: isActive ? 600 : 400,
-              borderBottom: `2px solid ${isActive ? 'var(--accent)' : 'transparent'}`,
-              marginBottom: -1,
-            }}
-          >
-            <span className="folio" style={{ color: isActive ? 'var(--accent)' : 'var(--muted)' }}>{String(i + 1).padStart(2, '0')}</span>
-            <Icon className="w-3.5 h-3.5" />
-            <span>{label}</span>
-            <span className="hidden md:inline kicker" style={{ fontSize: 9.5, color: 'var(--muted)' }}>{en}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  return <div className="grid grid-cols-3 rounded-lg p-1" style={darkSubtleStyle}>{tabs.map(([key, Icon, label]) => <button key={key} onClick={() => onChange(key)} className="flex items-center justify-center gap-1.5 rounded-full px-2 py-2 text-sm" style={{ background: active === key ? `${primary}2e` : 'transparent', color: active === key ? 'var(--ink)' : muted }}><Icon className="w-4 h-4" /><span className="hidden sm:inline">{label}</span></button>)}</div>;
 }
 
-function Panel({ title, en, children }: { title: string; en?: string; children: ReactNode }) {
-  return (
-    <div className="paper-sheet">
-      <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b" style={{ borderColor: 'var(--hairline-soft)' }}>
-        <h3 className="serif-display text-lg" style={{ color: 'var(--ink)' }}>{title}</h3>
-        {en && <span className="kicker" style={{ color: 'var(--muted)' }}>{en}</span>}
-      </div>
-      <div className="px-6 py-5">{children}</div>
-    </div>
-  );
-}
+function Panel({ title, children }: { title: string; children: ReactNode }) { return <div className="rounded-lg p-5" style={darkCardStyle}><h3 className="mb-4 text-base font-semibold">{title}</h3>{children}</div>; }
 
 const SummaryTab = memo(function SummaryTab({ notes, copied, setCopied, rewritePlatform, setRewritePlatform, rewriteText, onRewrite }: any) {
   // Rendering the whole markdown summary to HTML is expensive — only redo it
   // when the summary text itself changes.
   const html = useMemo(() => markdownToHtml(notes), [notes]);
   async function copyNotes() { await copyText(notes); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-  return (
-    <div className="space-y-5">
-      <div className="paper-sheet">
-        <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b" style={{ borderColor: 'var(--hairline-soft)' }}>
-          <span className="kicker" style={{ color: 'var(--accent)' }}>笔记 · Notes</span>
-          <span className="kicker" style={{ color: 'var(--muted)' }}>AI Generated</span>
-        </div>
-        <div className="summary px-6 py-6 text-sm" dangerouslySetInnerHTML={{ __html: html }} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton>
-        <DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton>
-        <div className="ml-auto flex gap-2">
-          <select
-            value={rewritePlatform}
-            onChange={(e) => setRewritePlatform(e.target.value)}
-            aria-label="改写平台"
-            className="px-2 py-2 text-xs"
-            style={{ background: 'var(--surface-elevated)', color: fg, border: `1px solid ${border}`, borderRadius: 'var(--radius-xs)' }}
-          >
-            <option>公众号</option><option>小红书</option><option>微博</option><option>博客</option>
-          </select>
-          <DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton>
-        </div>
-      </div>
-      {rewriteText && (
-        <div className="paper-sheet px-6 py-5">
-          <div className="kicker mb-2" style={{ color: 'var(--brand-tag)' }}>改写 · Rewrite</div>
-          <div className="text-sm whitespace-pre-wrap serif leading-[1.85]" style={{ color: 'var(--ink)' }}>{rewriteText}</div>
-        </div>
-      )}
-    </div>
-  );
+  return <div className="space-y-6"><div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} /><div className="mt-4 flex flex-wrap items-center gap-2"><DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton><DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><div className="ml-auto flex gap-2"><select value={rewritePlatform} onChange={(e) => setRewritePlatform(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>公众号</option><option>小红书</option><option>微博</option><option>博客</option></select><DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton></div></div>{rewriteText && <div className="mt-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{rewriteText}</div>}</div>;
 });
 
 const ArticleTab = memo(function ArticleTab({ article, generating, onGenerate }: { article: string; generating: boolean; onGenerate: () => void }) {
   const html = useMemo(() => (article ? markdownToHtml(article) : ''), [article]);
   return (
-    <Panel title="文章" en="Article">
-      <div className="mb-5 flex flex-wrap gap-2">
+    <Panel title="文章">
+      <div className="mb-4 flex flex-wrap gap-2">
         <DarkButton variant="primary" onClick={onGenerate} disabled={generating}>
           {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           {generating ? '生成中…' : article ? '重新生成文章' : '生成文章'}
@@ -885,9 +759,9 @@ const ArticleTab = memo(function ArticleTab({ article, generating, onGenerate }:
         {article && <DarkButton onClick={() => downloadText('article.md', article, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton>}
       </div>
       {article ? (
-        <div className="summary text-sm" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <div className="text-sm py-10 text-center serif" style={{ color: 'var(--stone)' }}>点击「生成文章」，把视频字幕改写成一篇通顺的文章。</div>
+        <div className="text-sm py-8 text-center" style={{ color: 'var(--steel)' }}>点击「生成文章」，把视频字幕改写成一篇通顺的文章。</div>
       )}
     </Panel>
   );
@@ -935,47 +809,23 @@ const SubtitlesTab = memo(function SubtitlesTab({ segments, duration, language, 
     }
   }
   return (
-    <Panel title="字幕" en="Transcript">
-      <div className="mb-5 flex flex-wrap items-center gap-2">
+    <Panel title="字幕">
+      <div className="mb-4 flex flex-wrap gap-2">
         <DarkButton onClick={() => copyText(txt)}><Copy className="w-4 h-4" />复制全部</DarkButton>
         <DarkButton onClick={() => downloadText('subtitles.srt', buildSrt(timed))}><Download className="w-4 h-4" />导出 SRT</DarkButton>
         <DarkButton onClick={() => downloadText('subtitles.md', markdown, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton>
-        <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          aria-label="翻译语言"
-          className="px-2 py-2 text-xs"
-          style={{ background: 'var(--surface-elevated)', color: fg, border: `1px solid ${border}`, borderRadius: 'var(--radius-xs)' }}
-        >
-          <option>English</option><option>日本語</option><option>한국어</option><option>繁體中文</option><option>Français</option><option>Deutsch</option><option>Español</option>
-        </select>
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--canvas)', color: fg, border: `1px solid ${border}` }}><option>English</option><option>日本語</option><option>한국어</option><option>繁體中文</option><option>Français</option><option>Deutsch</option><option>Español</option></select>
         <DarkButton variant="primary" onClick={onTranslate} disabled={translating}>{translating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}开始翻译</DarkButton>
         <label className="ml-auto inline-flex items-center gap-1.5 text-xs" style={{ color: muted }}>
           <input type="checkbox" checked={autoFollow} onChange={(e) => setAutoFollow(e.target.checked)} />
           自动跟随
         </label>
       </div>
-      {translation && (
-        <div className="mb-4 px-4 py-4" style={darkSubtleStyle}>
-          <div className="kicker mb-2" style={{ color: 'var(--brand-tag)' }}>翻译 · Translation</div>
-          <div className="text-sm whitespace-pre-wrap leading-relaxed" style={{ color: fg }}>{translation}</div>
-        </div>
-      )}
-      <div ref={listRef} onScroll={handleListScroll} className="max-h-[500px] overflow-y-auto" style={{ borderTop: '1px solid var(--hairline-soft)' }}>
+      {translation && <div className="mb-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{translation}</div>}
+      <div ref={listRef} onScroll={handleListScroll} className="max-h-[500px] overflow-y-auto divide-y" style={{ borderColor: border }}>
         {formatted.map((line, i) => (
-          <div
-            key={i}
-            id={'subtitle-' + Math.floor(line.from)}
-            data-idx={i}
-            onClick={(e) => { const sel = window.getSelection(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) return; seek?.(line.from); }}
-            className="flex items-start gap-4 px-2 py-3 cursor-pointer transition-colors"
-            style={{
-              background: i === activeIdx ? 'rgba(178,58,34,0.06)' : undefined,
-              borderBottom: '1px solid var(--hairline-soft)',
-              boxShadow: i === activeIdx ? 'inset 2px 0 0 var(--accent)' : 'none',
-            }}
-          >
-            <span className="w-20 shrink-0 font-mono text-[11px] tabular-nums pt-0.5" style={{ color: i === activeIdx ? 'var(--accent)' : 'var(--muted)' }}>[{subtitleTimestamp(line.from)}]</span>
+          <div key={i} id={'subtitle-' + Math.floor(line.from)} data-idx={i} onClick={(e) => { const sel = window.getSelection(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) return; seek?.(line.from); }} className="flex items-start gap-4 px-4 py-3 cursor-pointer transition-colors" style={{ background: i === activeIdx ? 'rgba(0,212,164,0.12)' : undefined }}>
+            <span className="w-24 shrink-0 font-mono text-xs tabular-nums" style={{ color: muted }}>[{subtitleTimestamp(line.from)}]</span>
             <span className="min-w-0 flex-1 text-sm leading-relaxed" style={{ color: fg }}>{line.text}</span>
           </div>
         ))}

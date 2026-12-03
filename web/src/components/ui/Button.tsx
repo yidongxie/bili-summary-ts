@@ -14,9 +14,9 @@ const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
     border: '1px solid var(--primary)',
   },
   accent: {
-    background: 'var(--accent)',
-    color: 'var(--on-primary)',
-    border: '1px solid var(--accent)',
+    background: 'var(--brand-green)',
+    color: 'var(--primary)',
+    border: '1px solid var(--brand-green)',
   },
   secondary: {
     background: 'transparent',
@@ -31,22 +31,22 @@ const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
   danger: {
     background: 'transparent',
     color: 'var(--brand-error)',
-    border: '1px solid rgba(168,52,44,0.35)',
+    border: '1px solid rgba(212,86,86,0.35)',
   },
   success: {
     background: 'var(--brand-green)',
-    color: 'var(--on-primary)',
+    color: 'var(--primary)',
     border: '1px solid var(--brand-green)',
   },
 };
 
 export const Button = React.memo(function Button({ children, className = '', variant = 'secondary', size = 'md', style, ...props }: ButtonProps) {
-  const padding = size === 'sm' ? 'px-3.5 py-1.5 text-xs' : 'px-5 py-2.5 text-sm';
+  const padding = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-5 py-2.5 text-sm';
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-1.5 font-medium tracking-wide transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${padding} ${className}`}
-      style={{ borderRadius: 'var(--radius-xs)', ...variantStyles[variant], ...style }}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-150 disabled:opacity-60 disabled:cursor-not-allowed ${padding} ${className}`}
+      style={{ ...variantStyles[variant], ...style }}
       {...props}
     >
       {children}

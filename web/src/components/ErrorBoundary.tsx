@@ -35,14 +35,13 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       return (
         <div className="min-h-[300px] flex items-center justify-center p-6">
           <div
-            className="max-w-sm p-6 text-center space-y-3"
+            className="max-w-sm rounded-lg p-6 text-center space-y-3"
             style={{
-              background: 'var(--surface-elevated)',
+              background: 'var(--canvas)',
               border: '1px solid var(--hairline)',
-              borderRadius: 'var(--radius-sm)',
             }}
           >
-            <div className="text-lg serif-display" style={{ color: 'var(--ink)' }}>
+            <div className="text-lg font-semibold" style={{ color: 'var(--ink)' }}>
               页面出错了
             </div>
             <p className="text-sm" style={{ color: 'var(--steel)' }}>
@@ -52,11 +51,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="px-4 py-2 text-sm font-medium tracking-wide transition-colors"
+                className="rounded-full px-4 py-2 text-sm font-medium transition"
                 style={{
                   background: 'var(--primary)',
                   color: 'var(--on-primary)',
-                  borderRadius: 'var(--radius-xs)',
                 }}
               >
                 重试

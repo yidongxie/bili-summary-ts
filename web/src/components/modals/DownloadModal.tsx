@@ -88,7 +88,7 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
   return (
     <div
       className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
-      style={{ background: 'rgba(36,31,23,0.45)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
@@ -96,21 +96,16 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
         role='dialog'
         aria-modal='true'
         aria-label={isBili ? '下载视频' : '下载音频'}
-        className='dialog-card w-full max-w-md p-6 flex flex-col gap-4'
+        className='dialog-card w-full max-w-md rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--surface-elevated)',
-          border: '1px solid var(--hairline)',
-          borderRadius: 'var(--radius-sm)',
-          boxShadow: 'rgba(36,31,23,0.18) 0 24px 64px',
-        }}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <div className='min-w-0'>
-            <h3 className='text-lg serif-display' style={{ color: 'var(--ink)' }}>{isBili ? '下载视频' : '下载音频'}</h3>
+            <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>{isBili ? '下载视频' : '下载音频'}</h3>
             {title && <p className='text-xs mt-1 truncate' style={{ color: 'var(--stone)' }}>{title}</p>}
           </div>
-          <button type='button' onClick={onClose} className='icon-btn shrink-0' style={{ width: 28, height: 28 }} aria-label='关闭'>
+          <button type='button' onClick={onClose} className='rounded-full p-1.5 shrink-0' style={{ color: 'var(--steel)' }} aria-label='关闭'>
             <X className='w-4 h-4' />
           </button>
         </div>
@@ -123,12 +118,12 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
               </div>
             ) : pages.length > 1 ? (
               <div className='flex flex-col gap-2'>
-                <span className='kicker' style={{ color: 'var(--steel)' }}>分P（共 {pages.length} 个）</span>
+                <span className='text-xs font-semibold' style={{ color: 'var(--steel)' }}>分P（共 {pages.length} 个）</span>
                 <select
                   value={selectedCid}
                   onChange={(e) => setSelectedCid(Number(e.target.value))}
-                  className='w-full px-3 py-2 text-sm'
-                  style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
+                  className='w-full rounded-md px-3 py-2 text-sm'
+                  style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--hairline)' }}
                 >
                   {pages.map((p) => (
                     <option key={p.cid} value={p.cid}>P{p.page}{p.part ? ' · ' + p.part : ''}</option>
@@ -138,7 +133,7 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
             ) : null}
 
             <div className='flex flex-col gap-2'>
-              <span className='kicker' style={{ color: 'var(--steel)' }}>画质</span>
+              <span className='text-xs font-semibold' style={{ color: 'var(--steel)' }}>画质</span>
               <div className='grid grid-cols-2 gap-2'>
                 {QUALITIES.map((q) => (
                   <button
@@ -146,10 +141,8 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
                     type='button'
                     onClick={() => { setAudioOnly(false); setQn(q.qn); }}
                     disabled={downloading}
-                    className='px-3 py-2 text-sm font-medium transition-colors'
-                    style={!audioOnly && qn === q.qn
-                      ? { background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)', borderRadius: 'var(--radius-xs)' }
-                      : { background: 'transparent', color: 'var(--ink)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
+                    className='rounded-md px-3 py-2 text-sm font-medium transition'
+                    style={!audioOnly && qn === q.qn ? { background: 'var(--primary)', color: 'var(--on-primary)' } : { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--hairline)' }}
                   >
                     {q.label}
                   </button>
@@ -158,10 +151,8 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
                   type='button'
                   onClick={() => setAudioOnly(true)}
                   disabled={downloading}
-                  className='px-3 py-2 text-sm font-medium transition-colors'
-                  style={audioOnly
-                    ? { background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)', borderRadius: 'var(--radius-xs)' }
-                    : { background: 'transparent', color: 'var(--ink)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
+                  className='rounded-md px-3 py-2 text-sm font-medium transition'
+                  style={audioOnly ? { background: 'var(--primary)', color: 'var(--on-primary)' } : { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--hairline)' }}
                 >
                   仅音频
                 </button>
@@ -174,10 +165,10 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
 
         {downloading && (
           <div className='flex flex-col gap-1.5'>
-            <div className='h-1 w-full overflow-hidden' style={{ background: 'var(--hairline-soft)' }}>
+            <div className='h-1.5 w-full rounded-full overflow-hidden' style={{ background: 'var(--hairline-soft)' }}>
               <div
-                className={'h-full transition-all ' + (progress == null ? 'animate-pulse' : '')}
-                style={{ width: progress == null ? '40%' : (progress + '%'), background: 'var(--accent)' }}
+                className={'h-full rounded-full transition-all ' + (progress == null ? 'animate-pulse' : '')}
+                style={{ width: progress == null ? '40%' : (progress + '%'), background: 'var(--primary)' }}
               />
             </div>
             <div className='text-xs text-right' style={{ color: 'var(--steel)' }}>
@@ -190,8 +181,8 @@ export function DownloadModal({ open, onClose, kind, bvid, urlOrId, title, onSho
           type='button'
           onClick={handleDownload}
           disabled={downloading || (isBili && loadingPages)}
-          className='w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium tracking-wide transition-colors'
-          style={{ background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)', borderRadius: 'var(--radius-xs)', opacity: downloading || (isBili && loadingPages) ? 0.5 : 1 }}
+          className='w-full flex items-center justify-center gap-2 rounded-md px-3 py-2.5 text-sm font-semibold transition'
+          style={{ background: 'var(--primary)', color: 'var(--on-primary)', opacity: downloading || (isBili && loadingPages) ? 0.6 : 1 }}
         >
           {downloading ? <Loader2 className='w-4 h-4 animate-spin' /> : <Download className='w-4 h-4' />}
           {downloading ? '下载中…' : isBili ? (audioOnly ? '下载音频' : '开始下载') : '下载音频'}

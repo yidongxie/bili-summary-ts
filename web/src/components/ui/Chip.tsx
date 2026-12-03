@@ -7,13 +7,11 @@ interface ChipProps extends PropsWithChildren, ButtonHTMLAttributes<HTMLButtonEl
   tone?: ChipTone;
 }
 
-// Editorial annotation chips: transparent paper with a hairline rule.
-// Active state flips to an ink block, like a stamped label.
-const tones: Record<ChipTone, { color: string }> = {
-  blue: { color: 'var(--brand-tag)' },
-  green: { color: 'var(--brand-green-deep)' },
-  red: { color: 'var(--brand-error)' },
-  gray: { color: 'var(--steel)' },
+const tones: Record<ChipTone, { color: string; bg: string; border: string; activeBg: string; activeBorder: string }> = {
+  blue: { color: 'var(--brand-tag)', bg: 'rgba(55,114,207,0.15)', border: 'rgba(55,114,207,0.18)', activeBg: 'var(--primary)', activeBorder: 'var(--primary)' },
+  green: { color: 'var(--primary)', bg: 'var(--brand-green)', border: 'var(--brand-green)', activeBg: 'var(--brand-green)', activeBorder: 'var(--brand-green)' },
+  red: { color: 'var(--brand-error)', bg: 'rgba(212,86,86,0.08)', border: 'rgba(212,86,86,0.24)', activeBg: 'var(--brand-error)', activeBorder: 'var(--brand-error)' },
+  gray: { color: 'var(--steel)', bg: 'var(--surface)', border: 'var(--hairline)', activeBg: 'var(--primary)', activeBorder: 'var(--primary)' },
 };
 
 export const Chip = React.memo(function Chip({ children, active = false, tone = 'blue', className = '', style, ...props }: ChipProps) {
@@ -21,14 +19,12 @@ export const Chip = React.memo(function Chip({ children, active = false, tone = 
   return (
     <button
       type="button"
-      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] transition-colors disabled:opacity-50 ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs transition-colors disabled:opacity-60 ${className}`}
       style={{
-        background: active ? 'var(--primary)' : 'transparent',
+        background: active ? t.activeBg : t.bg,
         color: active ? 'var(--on-primary)' : t.color,
-        border: `1px solid ${active ? 'var(--primary)' : 'var(--hairline)'}`,
-        borderRadius: 'var(--radius-xs)',
+        border: `1px solid ${active ? t.activeBorder : t.border}`,
         fontWeight: active ? 600 : 500,
-        letterSpacing: '0.02em',
         ...style,
       }}
       {...props}

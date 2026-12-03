@@ -129,22 +129,15 @@ export function GlobalSearch({ open, onClose, onPick }: GlobalSearchProps) {
         style={{
           borderTop: '1px solid var(--hairline-soft)',
           background: active ? 'var(--surface)' : 'transparent',
-          boxShadow: active ? 'inset 2px 0 0 var(--accent)' : 'none',
+          boxShadow: active ? 'inset 2px 0 0 var(--brand-green)' : 'none',
         }}
       >
-        <div className="w-1.5 h-1.5 shrink-0" style={{ background: isSemantic ? 'var(--brand-tag)' : 'var(--brand-green)', borderRadius: 1 }} />
+        <div className="w-2 h-2 rounded-full shrink-0" style={{ background: isSemantic ? 'var(--brand-tag)' : 'var(--brand-green)' }} />
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium truncate" style={{ color: 'var(--ink)' }}>{item.title}</div>
           <div className="text-xs mt-0.5 truncate" style={{ color: 'var(--steel)' }}>{item.author} · {item.category || '待整理'} · {formatDate(item.created_at)}</div>
         </div>
-        {isSemantic && (
-          <span
-            className="text-[10px] px-1.5 py-0.5 shrink-0 tracking-wider"
-            style={{ color: 'var(--brand-tag)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
-          >
-            语义
-          </span>
-        )}
+        {isSemantic && <span className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0" style={{ color: 'var(--brand-tag)', background: 'rgba(55,114,207,0.10)' }}>语义</span>}
         <ArrowRight className="w-3.5 h-3.5 shrink-0" style={{ color: active ? 'var(--ink)' : 'var(--stone)', opacity: active ? 1 : 0.6 }} />
       </button>
     );
@@ -168,17 +161,17 @@ export function GlobalSearch({ open, onClose, onPick }: GlobalSearchProps) {
   const trimmed = query.trim();
 
   return (
-    <div className="dialog-overlay fixed inset-0 z-50 flex items-start justify-center pt-24 px-4" style={{ background: 'rgba(36,31,23,0.42)', backdropFilter: 'blur(2px)' }} onClick={onClose}>
+    <div className="dialog-overlay fixed inset-0 z-50 flex items-start justify-center pt-24 px-4" style={{ background: 'rgba(10,10,10,0.36)', backdropFilter: 'blur(2px)' }} onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="全局搜索"
-        className="dialog-card w-full max-w-xl overflow-hidden"
+        className="dialog-card w-full max-w-xl rounded-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-sm)', boxShadow: 'rgba(36,31,23,0.18) 0 24px 64px' }}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
       >
-        <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--hairline)' }}>
+        <div className="flex items-center gap-3 px-4 py-3 border-b" style={{ borderColor: 'var(--hairline)' }}>
           <Search className="w-4 h-4" style={{ color: 'var(--steel)' }} />
           <input
             ref={inputRef}
@@ -201,11 +194,11 @@ export function GlobalSearch({ open, onClose, onPick }: GlobalSearchProps) {
         <div id="gs-results" role="listbox" aria-label="搜索结果" className="max-h-[50vh] overflow-y-auto">
           {!trimmed && (
             <div>
-              <div className="px-5 pt-3 pb-1 kicker" style={{ color: 'var(--stone)' }}>
-                最近收藏 · Recent
+              <div className="px-4 pt-3 pb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--stone)' }}>
+                <Clock className="w-3 h-3" /> 最近收藏
               </div>
               {recentLoading && (
-                <div className="px-5 py-2 flex flex-col gap-2">
+                <div className="px-4 py-2 flex flex-col gap-2">
                   {[0, 1, 2].map((i) => <Skeleton key={i} className="h-8 w-full" />)}
                 </div>
               )}
@@ -236,7 +229,7 @@ export function GlobalSearch({ open, onClose, onPick }: GlobalSearchProps) {
           {semantic.map((item, i) => renderItem(item, items.length + i, true))}
         </div>
 
-        <div className="flex items-center gap-4 px-5 py-2.5 border-t text-[11px]" style={{ borderColor: 'var(--hairline)', color: 'var(--stone)', background: 'var(--surface)' }}>
+        <div className="flex items-center gap-4 px-4 py-2 border-t text-[11px]" style={{ borderColor: 'var(--hairline)', color: 'var(--stone)' }}>
           <span className="flex items-center gap-1"><span className="kbd">↑</span><span className="kbd">↓</span> 选择</span>
           <span className="flex items-center gap-1"><span className="kbd">Enter</span> 打开</span>
           <span className="flex items-center gap-1"><span className="kbd">Esc</span> 关闭</span>

@@ -69,7 +69,7 @@ export function UploaderModal({ open, url, onClose, onShowToast }: UploaderModal
   return (
     <div
       className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4'
-      style={{ background: 'rgba(36,31,23,0.45)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
@@ -77,25 +77,20 @@ export function UploaderModal({ open, url, onClose, onShowToast }: UploaderModal
         role='dialog'
         aria-modal='true'
         aria-label='博主合集'
-        className='dialog-card w-full max-w-lg p-6 flex flex-col gap-4'
+        className='dialog-card w-full max-w-lg rounded-lg p-6 flex flex-col gap-4'
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--surface-elevated)',
-          border: '1px solid var(--hairline)',
-          borderRadius: 'var(--radius-sm)',
-          boxShadow: 'rgba(36,31,23,0.18) 0 24px 64px',
-        }}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <div className='min-w-0'>
-            <h3 className='text-lg serif-display' style={{ color: 'var(--ink)' }}>博主合集</h3>
+            <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>博主合集</h3>
             {!loading && !error && videos.length > 0 && (
               <p className='text-xs mt-1 truncate' style={{ color: 'var(--stone)' }}>
                 {name ? `${name} 的视频` : '博主视频'}（共 {videos.length} 个）
               </p>
             )}
           </div>
-          <button type='button' onClick={onClose} className='icon-btn shrink-0' style={{ width: 28, height: 28 }} aria-label='关闭'>
+          <button type='button' onClick={onClose} className='rounded-full p-1.5 shrink-0' style={{ color: 'var(--steel)' }} aria-label='关闭'>
             <X className='w-4 h-4' />
           </button>
         </div>
@@ -110,9 +105,9 @@ export function UploaderModal({ open, url, onClose, onShowToast }: UploaderModal
 
         {!loading && !error && videos.length > 0 && (
           <>
-            <div className='max-h-72 overflow-y-auto divide-y' style={{ borderColor: 'var(--hairline-soft)', border: '1px solid var(--hairline-soft)', borderRadius: 'var(--radius-xs)' }}>
+            <div className='max-h-72 overflow-y-auto divide-y rounded-md' style={{ borderColor: 'var(--hairline-soft)', border: '1px solid var(--hairline-soft)' }}>
               {videos.map((v, idx) => (
-                <label key={v.bvid} className='flex items-start gap-2 px-3 py-2 cursor-pointer hover:bg-[var(--surface)]'>
+                <label key={v.bvid} className='flex items-start gap-2 px-3 py-2 cursor-pointer hover:bg-black/5'>
                   <input
                     type='checkbox'
                     checked={selected.has(v.bvid)}
@@ -139,8 +134,8 @@ export function UploaderModal({ open, url, onClose, onShowToast }: UploaderModal
 
             <div className='flex items-center gap-2 flex-wrap'>
               <span className='text-xs' style={{ color: 'var(--steel)' }}>已选 {selected.size} 个</span>
-              <button type='button' onClick={() => setSelected(new Set(videos.map((v) => v.bvid)))} className='text-xs px-2.5 py-1 font-medium' style={{ color: 'var(--brand-tag)', background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>全选</button>
-              <button type='button' onClick={() => setSelected(new Set())} className='text-xs px-2.5 py-1 font-medium' style={{ color: 'var(--steel)', background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>清空</button>
+              <button type='button' onClick={() => setSelected(new Set(videos.map((v) => v.bvid)))} className='text-xs px-2 py-1 rounded-full font-medium' style={{ color: 'var(--brand-tag)', background: 'rgba(55,114,207,0.10)', border: '1px solid rgba(55,114,207,0.22)' }}>全选</button>
+              <button type='button' onClick={() => setSelected(new Set())} className='text-xs px-2 py-1 rounded-full font-medium' style={{ color: 'var(--steel)', background: 'var(--surface)', border: '1px solid var(--hairline)' }}>清空</button>
             </div>
           </>
         )}
@@ -155,8 +150,8 @@ export function UploaderModal({ open, url, onClose, onShowToast }: UploaderModal
           type='button'
           onClick={handleBatchDownload}
           disabled={downloading || loading || !!error || selected.size === 0}
-          className='w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium tracking-wide transition-colors'
-          style={{ background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)', borderRadius: 'var(--radius-xs)', opacity: downloading || loading || !!error || selected.size === 0 ? 0.5 : 1 }}
+          className='w-full flex items-center justify-center gap-2 rounded-md px-3 py-2.5 text-sm font-semibold transition'
+          style={{ background: 'var(--primary)', color: 'var(--on-primary)', opacity: downloading || loading || !!error || selected.size === 0 ? 0.6 : 1 }}
         >
           {downloading ? <Loader2 className='w-4 h-4 animate-spin' /> : <Download className='w-4 h-4' />}
           {downloading ? '下载中…' : '下载所选（' + selected.size + '）'}

@@ -120,29 +120,24 @@ export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: T
   }, [allItems, addSearch]);
 
   return (
-    <div className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4' style={{ background: 'rgba(36,31,23,0.45)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
+    <div className='dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4' style={{ background: 'rgba(10,10,10,0.42)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
       <div
         ref={dialogRef}
         role='dialog'
         aria-modal='true'
         aria-label={theme?.name || '主题详情'}
-        className='dialog-card w-full max-w-2xl p-6 flex flex-col gap-4 max-h-[85vh]'
+        className='dialog-card w-full max-w-2xl rounded-lg p-6 flex flex-col gap-4 max-h-[85vh]'
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--surface-elevated)',
-          border: '1px solid var(--hairline)',
-          borderRadius: 'var(--radius-sm)',
-          boxShadow: 'rgba(36,31,23,0.18) 0 24px 64px',
-        }}
+        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
       >
         <div className='flex items-start justify-between gap-3'>
           <div className='min-w-0'>
-            <h3 className='text-lg serif-display' style={{ color: 'var(--ink)' }}>{theme?.name || '主题'}</h3>
+            <h3 className='text-base font-bold' style={{ color: 'var(--ink)' }}>{theme?.name || '主题'}</h3>
             <p className='text-xs mt-0.5' style={{ color: 'var(--stone)' }}>{items.length} 个视频</p>
           </div>
-          <div className='flex items-center gap-1 shrink-0'>
-            <button type='button' onClick={() => setConfirmDelete(true)} className='icon-btn' style={{ color: 'var(--brand-error)' }} title='删除主题'><Trash2 className='w-4 h-4' /></button>
-            <button type='button' onClick={onClose} className='icon-btn' aria-label='关闭'><X className='w-4 h-4' /></button>
+          <div className='flex items-center gap-2 shrink-0'>
+            <button type='button' onClick={() => setConfirmDelete(true)} className='p-1.5 rounded-full' style={{ color: 'var(--brand-error)' }} title='删除主题'><Trash2 className='w-4 h-4' /></button>
+            <button type='button' onClick={onClose} className='p-1.5 rounded-full' style={{ color: 'var(--steel)' }} aria-label='关闭'><X className='w-4 h-4' /></button>
           </div>
         </div>
 
@@ -155,22 +150,22 @@ export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: T
                 type='button'
                 onClick={handleSynthesize}
                 disabled={synthesizing || !items.length}
-                className='flex items-center gap-1.5 text-xs px-3 py-1.5 font-medium tracking-wide'
-                style={{ background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)', borderRadius: 'var(--radius-xs)', opacity: synthesizing || !items.length ? 0.5 : 1 }}
+                className='flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium'
+                style={{ background: 'var(--primary)', color: 'var(--on-primary)', opacity: synthesizing || !items.length ? 0.6 : 1 }}
               >
                 {synthesizing ? <Loader2 className='w-3.5 h-3.5 animate-spin' /> : <Sparkles className='w-3.5 h-3.5' />}
                 {synth ? '重新生成综合总结' : '生成主题综合总结'}
               </button>
-              <button type='button' onClick={openAdd} className='flex items-center gap-1.5 text-xs px-3 py-1.5 font-medium' style={{ color: 'var(--brand-tag)', background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>
+              <button type='button' onClick={openAdd} className='flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium' style={{ color: 'var(--brand-tag)', background: 'rgba(55,114,207,0.10)', border: '1px solid rgba(55,114,207,0.22)' }}>
                 <Plus className='w-3.5 h-3.5' /> 添加视频
               </button>
             </div>
 
             {synth && (
-              <div className='summary p-4 text-sm overflow-y-auto max-h-64' style={{ background: 'var(--surface)', border: '1px solid var(--hairline-soft)', borderRadius: 'var(--radius-xs)' }} dangerouslySetInnerHTML={{ __html: markdownToHtml(synth) }} />
+              <div className='summary rounded-lg p-4 text-sm overflow-y-auto max-h-64' style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: markdownToHtml(synth) }} />
             )}
 
-            <div className='overflow-y-auto divide-y' style={{ border: '1px solid var(--hairline-soft)', borderColor: 'var(--hairline-soft)', borderRadius: 'var(--radius-xs)' }}>
+            <div className='overflow-y-auto divide-y rounded-md' style={{ border: '1px solid var(--hairline-soft)', borderColor: 'var(--hairline-soft)' }}>
               {items.length === 0 ? (
                 <div className='px-4 py-8 text-center text-sm' style={{ color: 'var(--stone)' }}>这个主题还没有视频，点「添加视频」加入。</div>
               ) : items.map((it) => (
@@ -179,16 +174,16 @@ export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: T
                     <div className='text-sm truncate' style={{ color: 'var(--ink)' }}>{it.title}</div>
                     <div className='text-xs truncate' style={{ color: 'var(--stone)' }}>{it.author} · {it.category || '待整理'}</div>
                   </div>
-                  <button type='button' onClick={() => handleRemove(it.id)} className='p-1 shrink-0' style={{ color: 'var(--muted)' }} title='移除'><X className='w-3.5 h-3.5' /></button>
+                  <button type='button' onClick={() => handleRemove(it.id)} className='p-1 rounded-full shrink-0' style={{ color: 'var(--muted)' }} title='移除'><X className='w-3.5 h-3.5' /></button>
                 </div>
               ))}
             </div>
 
             {addOpen && (
-              <div className='p-3 flex flex-col gap-2' style={{ border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>
+              <div className='rounded-md border p-3 flex flex-col gap-2' style={{ borderColor: 'var(--hairline)' }}>
                 <div className='flex items-center gap-2'>
                   <Search className='w-3.5 h-3.5' style={{ color: 'var(--stone)' }} />
-                  <input type='text' value={addSearch} onChange={(e) => setAddSearch(e.target.value)} placeholder='搜索收藏库…' className='flex-1 bg-transparent text-sm' style={{ color: 'var(--ink)' }} />
+                  <input type='text' value={addSearch} onChange={(e) => setAddSearch(e.target.value)} placeholder='搜索收藏库…' className='flex-1 bg-transparent outline-none text-sm' style={{ color: 'var(--ink)' }} />
                   <button type='button' onClick={() => setAddOpen(false)} className='text-xs' style={{ color: 'var(--steel)' }}>收起</button>
                 </div>
                 {addLoading ? (
@@ -203,7 +198,7 @@ export function ThemeDetailModal({ themeId, onClose, onShowToast, onChanged }: T
                         <div className='min-w-0 flex-1'>
                           <div className='text-xs truncate' style={{ color: 'var(--ink)' }}>{it.title}</div>
                         </div>
-                        <button type='button' onClick={() => handleAdd(it.id)} className='text-xs px-2.5 py-0.5 font-medium' style={{ color: 'var(--brand-tag)', background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>添加</button>
+                        <button type='button' onClick={() => handleAdd(it.id)} className='text-xs px-2 py-0.5 rounded-full font-medium' style={{ color: 'var(--brand-tag)', background: 'rgba(55,114,207,0.10)', border: '1px solid rgba(55,114,207,0.22)' }}>添加</button>
                       </div>
                     ))}
                   </div>

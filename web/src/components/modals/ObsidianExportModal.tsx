@@ -30,7 +30,7 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
   return (
     <div
       className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4"
-      style={{ background: 'rgba(36,31,23,0.45)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <div
@@ -38,17 +38,15 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
         role="dialog"
         aria-modal="true"
         aria-label="同步到 Obsidian"
-        className="dialog-card w-full max-w-lg p-6 flex flex-col gap-4"
+        className="dialog-card w-full max-w-lg rounded-lg p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
         style={{
-          background: 'var(--surface-elevated)',
+          background: 'var(--canvas)',
           border: '1px solid var(--hairline)',
-          borderRadius: 'var(--radius-sm)',
-          boxShadow: 'rgba(36,31,23,0.18) 0 24px 64px',
         }}
       >
         <div>
-          <h3 className="text-lg serif-display" style={{ color: 'var(--ink)' }}>
+          <h3 className="text-base font-bold" style={{ color: 'var(--ink)' }}>
             发送到 Obsidian
           </h3>
           <p className="text-xs mt-1" style={{ color: 'var(--stone)' }}>
@@ -58,27 +56,32 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
 
         {state.copied ? (
           <div
-            className="px-3 py-3 text-sm"
+            className="rounded-md px-3 py-3 text-sm"
             style={{
-              background: 'rgba(63,107,82,0.07)',
-              border: '1px solid rgba(63,107,82,0.25)',
-              borderRadius: 'var(--radius-xs)',
-              color: 'var(--brand-green-deep)',
+              background: 'rgba(5,150,105,0.08)',
+              border: '1px solid rgba(5,150,105,0.25)',
+              color: 'var(--primary)',
             }}
           >
             <div className="font-semibold mb-1">✓ 已尝试把完整 Markdown 写入 Obsidian，并已复制到剪贴板</div>
             <div className="leading-relaxed">
-              如果 Obsidian 只创建了标题或空笔记，请在 Obsidian 里按 <kbd className="kbd">Ctrl+V</kbd> 粘贴剪贴板里的完整内容。
+              如果 Obsidian 只创建了标题或空笔记，请在 Obsidian 里按{' '}
+              <kbd
+                className="px-1.5 py-0.5 rounded text-xs font-mono"
+                style={{ background: 'rgba(0,0,0,0.05)', border: '1px solid rgba(0,0,0,0.10)' }}
+              >
+                Ctrl+V
+              </kbd>{' '}
+              粘贴剪贴板里的完整内容。
             </div>
           </div>
         ) : (
           <div
-            className="px-3 py-3 text-sm"
+            className="rounded-md px-3 py-3 text-sm"
             style={{
-              background: 'rgba(168,106,28,0.07)',
-              border: '1px solid rgba(168,106,28,0.30)',
-              borderRadius: 'var(--radius-xs)',
-              color: 'var(--brand-warn)',
+              background: 'rgba(245,158,11,0.08)',
+              border: '1px solid rgba(245,158,11,0.30)',
+              color: '#92400e',
             }}
           >
             <div className="font-semibold mb-1">⚠ 浏览器拦截了剪贴板</div>
@@ -92,24 +95,22 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
           <button
             type="button"
             onClick={copyAgain}
-            className="text-sm px-3 py-1.5 font-medium transition-colors"
+            className="text-sm px-3 py-1.5 rounded-full font-medium transition-all"
             style={{
-              background: 'transparent',
+              background: 'var(--surface)',
               color: 'var(--brand-tag)',
               border: '1px solid var(--hairline)',
-              borderRadius: 'var(--radius-xs)',
             }}
           >
             再次复制
           </button>
           <a
             href={state.uri}
-            className="text-sm px-3 py-1.5 font-medium transition-colors"
+            className="text-sm px-3 py-1.5 rounded-full font-medium transition-all"
             style={{
               background: 'var(--primary)',
               color: 'var(--on-primary)',
-              border: '1px solid var(--primary)',
-              borderRadius: 'var(--radius-xs)',
+              boxShadow: '0 4px 12px rgba(124,58,237,0.30)',
             }}
           >
             重新唤起 Obsidian
@@ -117,12 +118,11 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto text-sm px-3 py-1.5 transition-colors"
+            className="ml-auto text-sm px-3 py-1.5 rounded-md transition-all"
             style={{
-              background: 'transparent',
+              background: 'var(--surface)',
               color: 'var(--steel)',
               border: '1px solid var(--hairline)',
-              borderRadius: 'var(--radius-xs)',
             }}
           >
             完成
@@ -134,12 +134,12 @@ export function ObsidianExportModal({ state, onClose, onShowToast }: ObsidianExp
           <textarea
             readOnly
             value={state.md}
-            className="mt-2 w-full font-mono text-xs"
+            className="mt-2 w-full font-mono text-xs outline-none"
             style={{
-              background: 'var(--canvas)',
+              background: 'var(--surface)',
               border: '1px solid var(--hairline)',
               color: 'var(--ink)',
-              borderRadius: 'var(--radius-xs)',
+              borderRadius: '0.625rem',
               padding: '0.5rem 0.75rem',
               minHeight: 160,
               maxHeight: 320,

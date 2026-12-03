@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
-import { AmbientBackdrop, LogoMark } from './components/AmbientBackdrop';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { Home as HomeIcon, Library, Settings, User, GraduationCap, MessageCircle, ShieldCheck } from 'lucide-react';
 import { ThemeProvider } from './lib/theme';
-import { Masthead, type NavKey } from './components/Masthead';
+import { Sidebar, type NavKey } from './components/Sidebar';
+import { TopNav } from './components/TopNav';
 import { GlobalSearch } from './components/GlobalSearch';
 import { LoginOverlay } from './components/LoginOverlay';
 import { ToastStack, type ToastItem } from './components/Toast';
@@ -144,9 +145,9 @@ function parseTranscriptToSegments(text: string): SubtitleSegment[] | undefined 
 
 function PageLoader() {
   return (
-    <div className="flex flex-col items-center justify-center py-24 gap-4">
-      <LogoMark size={30} />
-      <div className="kicker">正在翻开…</div>
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <img src="/brand-icon.svg" alt="" className="w-8 h-8 rounded-lg animate-pulse" />
+      <div className="text-xs" style={{ color: 'var(--stone)' }}>加载中…</div>
     </div>
   );
 }
@@ -319,11 +320,20 @@ export default function App() {
     >
       <AmbientBackdrop />
 
-      <div className="relative flex flex-col flex-1 overflow-hidden">
-        <div ref={contentRef} className="flex flex-col flex-1 overflow-y-auto min-w-0 pb-20 md:pb-0">
-          <Masthead
+      <div className="relative flex flex-1 overflow-hidden">
+        <div className="hidden md:block shrink-0">
+          <Sidebar
             active={navActive}
             onChange={navTo}
+            user={user}
+            onUserClick={() => setLoginOpen(true)}
+            onLogout={handleLogout}
+          />
+        </div>
+
+        <div ref={contentRef} className="flex flex-col flex-1 overflow-y-auto min-w-0 pb-20 md:pb-0">
+          <TopNav
+            onNewSummary={() => setView({ kind: 'home' })}
             onOpenSearch={() => setSearchOpen(true)}
             user={user}
             onLogin={() => setLoginOpen(true)}
@@ -416,37 +426,26 @@ export default function App() {
           </div>
           </Suspense>
 
-          <footer className="relative z-10 mt-14 px-6 py-8" style={{ borderTop: '3px double var(--hairline)' }}>
-            <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <LogoMark size={18} />
-                <span className="serif-display text-sm" style={{ color: 'var(--ink)' }}>BiliStudy</span>
-                <span className="kicker">视频研习室</span>
-              </div>
-              <div className="flex items-center gap-5">
-                <span className="kicker hidden sm:inline">Read · Remember · Reuse</span>
-                <a
-                  href="https://beian.miit.gov.cn/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[11px] transition-colors hover:underline underline-offset-2"
-                  style={{ color: 'var(--stone)' }}
-                >
-                  粤ICP备2026080744号
-                </a>
-              </div>
-            </div>
+          <footer className="relative z-10 px-6 py-4 text-center text-xs" style={{ color: 'var(--stone)' }}>
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noreferrer"
+              className="transition hover:text-sky-700"
+            >
+              粤ICP备2026080744号
+            </a>
           </footer>
         </div>
       </div>
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 grid"
+        className="md:hidden fixed bottom-3 left-3 right-3 z-40 grid gap-1 rounded-xl p-1"
         aria-label="主导航"
         style={{
           gridTemplateColumns: `repeat(${(user?.is_admin ? 6 : 5) + 1}, minmax(0, 1fr))`,
           background: 'var(--canvas)',
-          borderTop: '1px solid var(--hairline)',
-          paddingBottom: 'env(safe-area-inset-bottom)',
+          border: '1px solid var(--hairline)',
+          boxShadow: 'var(--shadow-md)',
         }}
       >
         {[
@@ -465,17 +464,10 @@ export default function App() {
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => navTo(item.key)}
-              className="relative flex flex-col items-center gap-1 py-2.5 text-[10.5px] font-medium tracking-wide transition-colors"
-              style={{ color: active ? 'var(--accent)' : 'var(--steel)' }}
+              className="flex flex-col items-center gap-0.5 rounded-lg py-2 text-[11px] font-semibold transition-colors"
+              style={{ color: active ? 'var(--ink)' : 'var(--steel)', background: active ? 'var(--surface)' : 'transparent' }}
             >
-              {active && (
-                <span
-                  aria-hidden
-                  className="absolute top-0 left-1/2 -translate-x-1/2 h-[2px] w-6"
-                  style={{ background: 'var(--accent)' }}
-                />
-              )}
-              <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.2 : 1.6} />
+              <Icon className="w-4 h-4" />
               {item.label}
             </button>
           );
@@ -483,10 +475,10 @@ export default function App() {
         <button
           type="button"
           onClick={() => (user ? handleLogout() : setLoginOpen(true))}
-          className="flex flex-col items-center gap-1 py-2.5 text-[10.5px] font-medium tracking-wide transition-colors"
+          className="flex flex-col items-center gap-0.5 rounded-lg py-2 text-[11px] font-semibold transition-colors"
           style={{ color: user ? 'var(--ink)' : 'var(--steel)' }}
         >
-          <User className="w-[18px] h-[18px]" strokeWidth={1.6} />
+          <User className="w-4 h-4" />
           {user ? '我的' : '登录'}
         </button>
       </nav>
