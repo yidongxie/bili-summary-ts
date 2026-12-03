@@ -7,16 +7,15 @@ type TextInputProps = InputHTMLAttributes<HTMLInputElement> & {
 type TextAreaProps = TextareaHTMLAttributes<HTMLTextAreaElement>;
 
 const inputStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
   color: 'var(--ink)',
-  borderRadius: 8,
+  borderRadius: 'var(--radius-xs)',
   padding: '0.7rem 0.875rem',
   fontSize: 14,
   lineHeight: 1.5,
   width: '100%',
-  outline: 'none',
-  minHeight: 40,
+  minHeight: 42,
 };
 
 export const TextInput = React.memo(function TextInput({ rightSlot, style, className = '', ...props }: TextInputProps) {

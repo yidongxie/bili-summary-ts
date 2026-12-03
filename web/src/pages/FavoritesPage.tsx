@@ -41,30 +41,30 @@ interface FavoritesPageProps {
 }
 
 const inputBoxStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
-  
-  boxShadow: 'inset 0 1px 0 var(--canvas)',
+  borderRadius: 'var(--radius-xs)',
 };
 
 const selectStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
-  borderRadius: '0.625rem',
+  borderRadius: 'var(--radius-xs)',
   padding: '0.5rem 2rem 0.5rem 0.75rem',
-  fontSize: 13,
+  fontSize: 12,
   color: 'var(--ink)',
   outline: 'none',
   appearance: 'none',
-  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235b8fae' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23b23a22' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
   backgroundRepeat: 'no-repeat',
   backgroundPosition: 'right 0.6rem center',
   cursor: 'pointer',
 };
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
+  borderRadius: 'var(--radius-sm)',
 };
 
 function normalizeCoverUrl(pic?: string): string {
@@ -98,16 +98,16 @@ function CoverFallback({ item }: { item: LibraryItem }) {
     >
       <div className="flex items-center gap-2">
         <div
-          className="w-9 h-9 rounded-md flex items-center justify-center text-base font-black"
-          style={{ background: 'var(--canvas)', color: 'var(--ink)' }}
+          className="w-9 h-9 flex items-center justify-center text-base font-semibold"
+          style={{ background: 'var(--canvas)', color: 'var(--accent)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)', fontFamily: 'var(--font-serif)' }}
         >
           {titleInitial(item.title)}
         </div>
-        <div className="text-[11px] font-semibold" style={{ color: 'var(--steel)' }}>
+        <div className="text-[10.5px] tracking-wider uppercase" style={{ color: 'var(--steel)' }}>
           {item.category || '视频封面'}
         </div>
       </div>
-      <div className="text-sm font-bold line-clamp-2" style={{ color: 'var(--ink)', textShadow: '0 1px 0 var(--canvas)' }}>
+      <div className="serif text-[15px] font-semibold line-clamp-2 leading-snug" style={{ color: 'var(--ink)' }}>
         {item.title || '未命名内容'}
       </div>
     </div>
@@ -461,43 +461,64 @@ export function FavoritesPage({
 
   return (
     <div className="flex flex-col h-full overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
-      <div className="mb-6">
-        <h2 className="text-xl font-bold" style={{ color: 'var(--ink)' }}>
+      <div className="mb-7">
+        <span className="kicker" style={{ color: 'var(--accent)' }}>藏书 · Library</span>
+        <h2 className="serif-display text-[26px] mt-1.5" style={{ color: 'var(--ink)' }}>
           收藏库
         </h2>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--stone)' }}>
+        <p className="text-[13px] mt-2" style={{ color: 'var(--stone)' }}>
           搜索、筛选、打开和导出你的学习资料。
         </p>
-        <div className="flex items-center gap-2 mt-3">
-          <button type="button" onClick={() => setViewMode('videos')} className="text-sm px-3 py-1.5 rounded-full font-medium" style={{ background: viewMode === 'videos' ? 'var(--primary)' : 'var(--surface)', color: viewMode === 'videos' ? 'var(--on-primary)' : 'var(--steel)', border: '1px solid var(--hairline)' }}>视频</button>
-          <button type="button" onClick={() => setViewMode('themes')} className="text-sm px-3 py-1.5 rounded-full font-medium" style={{ background: viewMode === 'themes' ? 'var(--primary)' : 'var(--surface)', color: viewMode === 'themes' ? 'var(--on-primary)' : 'var(--steel)', border: '1px solid var(--hairline)' }}>主题</button>
+        <div className="flex items-stretch gap-6 mt-4 border-b" style={{ borderColor: 'var(--hairline)' }}>
+          {([['videos', '视频', 'Videos'], ['themes', '主题', 'Themes']] as const).map(([key, label, en], i) => {
+            const active = viewMode === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setViewMode(key)}
+                aria-current={active ? 'page' : undefined}
+                className="flex items-center gap-1.5 pb-2.5 text-[13px] transition-colors"
+                style={{
+                  color: active ? 'var(--ink)' : 'var(--stone)',
+                  fontWeight: active ? 600 : 400,
+                  borderBottom: `2px solid ${active ? 'var(--accent)' : 'transparent'}`,
+                  marginBottom: -1,
+                }}
+              >
+                <span className="folio" style={{ color: active ? 'var(--accent)' : 'var(--muted)' }}>{String(i + 1).padStart(2, '0')}</span>
+                {label}
+                <span className="kicker" style={{ fontSize: 9.5, color: 'var(--muted)' }}>{en}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {viewMode === 'themes' ? (
         <div className="max-w-5xl">
-          <div className="flex items-center gap-2 mb-3">
-            <button type="button" onClick={handleCreateTheme} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium" style={{ background: 'var(--primary)', color: 'var(--on-primary)' }}>
+          <div className="flex items-center gap-2 mb-4">
+            <button type="button" onClick={handleCreateTheme} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium tracking-wide" style={{ background: 'var(--primary)', color: 'var(--on-primary)', border: '1px solid var(--primary)', borderRadius: 'var(--radius-xs)' }}>
               <Layers className="w-3.5 h-3.5" /> 新建主题
             </button>
           </div>
           {themesLoading ? (
-            <div className="flex items-center justify-center py-16 rounded-lg" style={cardStyle}><div className="bs-spinner" /></div>
+            <div className="flex items-center justify-center py-16" style={{ border: '1px solid var(--hairline-soft)', borderRadius: 'var(--radius-sm)' }}><div className="bs-spinner" /></div>
           ) : themes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 rounded-lg" style={{ border: '1.5px dashed var(--hairline)', background: 'var(--surface)' }}>
-              <Layers className="w-10 h-10 mb-3" style={{ color: 'var(--muted)' }} />
+            <div className="flex flex-col items-center justify-center py-16 px-5" style={{ border: '1px dashed var(--hairline)', borderRadius: 'var(--radius-sm)' }}>
+              <Layers className="w-8 h-8 mb-3" style={{ color: 'var(--muted)' }} strokeWidth={1.4} />
               <p className="text-sm text-center leading-relaxed" style={{ color: 'var(--stone)' }}>还没有主题。点「新建主题」创建，或在视频视图点「归类」让 AI 自动分组。</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
               {themes.map((th) => (
-                <button key={th.id} type="button" onClick={() => setOpenThemeId(th.id)} className="rounded-lg p-4 flex flex-col gap-2 text-left" style={cardStyle}>
+                <button key={th.id} type="button" onClick={() => setOpenThemeId(th.id)} className="p-4 flex flex-col gap-2 text-left transition-colors hover:border-[var(--accent)]" style={cardStyle}>
                   <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 shrink-0" style={{ color: 'var(--brand-green)' }} />
-                    <span className="text-sm font-bold truncate" style={{ color: 'var(--ink)' }}>{th.name}</span>
+                    <Layers className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <span className="serif-display text-[15px] truncate" style={{ color: 'var(--ink)' }}>{th.name}</span>
                   </div>
-                  <div className="text-xs" style={{ color: 'var(--stone)' }}>{th.item_count} 个视频</div>
-                  {th.description && <div className="text-xs line-clamp-2" style={{ color: 'var(--steel)' }}>{th.description}</div>}
+                  <div className="kicker" style={{ color: 'var(--muted)' }}>{th.item_count} 个视频</div>
+                  {th.description && <div className="text-xs line-clamp-2 leading-relaxed" style={{ color: 'var(--steel)' }}>{th.description}</div>}
                 </button>
               ))}
             </div>
@@ -508,10 +529,10 @@ export function FavoritesPage({
       {/* Search + filters */}
       <div className="flex items-center gap-3 max-w-5xl flex-wrap">
         <div
-          className="flex-1 min-w-[260px] flex items-center gap-2 px-4 py-2.5 rounded-md"
+          className="flex-1 min-w-[260px] flex items-center gap-2 px-4 py-2.5"
           style={inputBoxStyle}
         >
-          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--stone)' }} />
+          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--muted)' }} />
           <input
             type="text"
             placeholder="搜索标题、UP主、总结、标签"
@@ -520,7 +541,7 @@ export function FavoritesPage({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleSearch();
             }}
-            className="flex-1 bg-transparent outline-none text-sm"
+            className="flex-1 bg-transparent text-sm"
             style={{ color: 'var(--ink)' }}
           />
         </div>
@@ -529,6 +550,7 @@ export function FavoritesPage({
           value={sort}
           onChange={(e) => applyFilter(category, tag, e.target.value)}
           style={selectStyle}
+          aria-label="排序方式"
         >
           <option value="updated_desc">最近更新</option>
           <option value="updated_asc">最早更新</option>
@@ -539,31 +561,34 @@ export function FavoritesPage({
         <button
           type="button"
           onClick={handleSearch}
-          className="px-5 py-2.5 rounded-full text-sm font-medium transition-all duration-200  "
+          className="px-5 py-2.5 text-sm font-medium tracking-wide transition-colors"
           style={{
             background: 'var(--primary)',
             color: 'var(--on-primary)',
+            borderRadius: 'var(--radius-xs)',
+            border: '1px solid var(--primary)',
           }}
         >
           搜索
         </button>
       </div>
 
-      <div className="max-w-5xl mt-3 flex flex-col gap-2">
+      <div className="max-w-5xl mt-4 flex flex-col gap-2.5">
         {categories.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs" style={{ color: 'var(--stone)' }}>分类</span>
+            <span className="kicker w-10" style={{ color: 'var(--muted)' }}>分类</span>
             {categories.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => applyFilter(category === c ? '' : c, tag, sort)}
-                className="text-xs px-2.5 py-1 rounded-full transition-all "
+                className="text-[11px] px-2.5 py-1 transition-colors"
                 style={{
-                  background: category === c ? 'var(--hairline)' : 'var(--surface)',
-                  color: category === c ? 'var(--brand-tag)' : 'var(--steel)',
+                  background: category === c ? 'var(--primary)' : 'transparent',
+                  color: category === c ? 'var(--on-primary)' : 'var(--steel)',
                   border: `1px solid ${category === c ? 'var(--primary)' : 'var(--hairline)'}`,
-                  fontWeight: category === c ? 700 : 500,
+                  borderRadius: 'var(--radius-xs)',
+                  fontWeight: category === c ? 600 : 500,
                 }}
               >
                 {c}{category === c ? ' ×' : ''}
@@ -573,25 +598,26 @@ export function FavoritesPage({
         )}
         {tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs" style={{ color: 'var(--stone)' }}>标签</span>
+            <span className="kicker w-10" style={{ color: 'var(--muted)' }}>标签</span>
             {tags.slice(0, 18).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => applyFilter(category, tag === t ? '' : t, sort)}
-                className="text-xs px-2.5 py-1 rounded-full transition-all "
+                className="text-[11px] px-2.5 py-1 transition-colors"
                 style={{
-                  background: tag === t ? 'var(--hairline)' : 'var(--surface)',
-                  color: tag === t ? 'var(--brand-tag)' : 'var(--steel)',
+                  background: tag === t ? 'var(--primary)' : 'transparent',
+                  color: tag === t ? 'var(--on-primary)' : 'var(--steel)',
                   border: `1px solid ${tag === t ? 'var(--primary)' : 'var(--hairline)'}`,
-                  fontWeight: tag === t ? 700 : 500,
+                  borderRadius: 'var(--radius-xs)',
+                  fontWeight: tag === t ? 600 : 500,
                 }}
               >
                 #{t}{tag === t ? ' ×' : ''}
               </button>
             ))}
             {(query || category || tag || sort !== 'updated_desc') && (
-              <button type="button" onClick={resetFilters} className="text-xs px-2.5 py-1 rounded-full" style={{ color: 'var(--brand-error)', background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.18)' }}>
+              <button type="button" onClick={resetFilters} className="text-[11px] px-2.5 py-1 transition-colors hover:underline underline-offset-4" style={{ color: 'var(--brand-error)', background: 'transparent', border: '1px solid rgba(168,52,44,0.25)', borderRadius: 'var(--radius-xs)' }}>
                 重置筛选
               </button>
             )}
@@ -600,96 +626,94 @@ export function FavoritesPage({
       </div>
 
       {isLoggedIn && (
-        <div className="max-w-5xl mt-3 flex flex-wrap items-center gap-2 text-xs">
-          <button type="button" onClick={handleReindex} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
+        <div className="max-w-5xl mt-4 flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" onClick={handleReindex} className="flex items-center gap-1 px-2.5 py-1 transition-colors" style={{ background: 'transparent', color: 'var(--brand-tag)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>
             <RefreshCw className="w-3 h-3" /> 重建索引
           </button>
-          <button type="button" onClick={handleReindexEmbeddings} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
+          <button type="button" onClick={handleReindexEmbeddings} className="flex items-center gap-1 px-2.5 py-1 transition-colors" style={{ background: 'transparent', color: 'var(--brand-tag)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>
             <RefreshCw className="w-3 h-3" /> 重建语义索引
           </button>
-          <button type="button" onClick={() => setTagManagerOpen(true)} className="flex items-center gap-1 px-2.5 py-1 rounded-lg" style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}>
+          <button type="button" onClick={() => setTagManagerOpen(true)} className="flex items-center gap-1 px-2.5 py-1 transition-colors" style={{ background: 'transparent', color: 'var(--brand-tag)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>
             <Tags className="w-3 h-3" /> 标签管理
           </button>
           {selectedIds.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-md" style={{ background: 'rgba(55,114,207,0.15)', border: '1px solid var(--hairline)', color: 'var(--brand-tag)' }}>
-              <span className="font-bold">已选择 {selectedIds.length} 条</span>
-              <button type="button" onClick={selectCurrentPage} className="underline">全选本页</button>
-              <button type="button" onClick={() => setSelectedIds([])} className="underline">清空</button>
-              <button type="button" onClick={handleBulkAddTags}>加标签</button>
-              <button type="button" onClick={handleBulkRemoveTags}>移除标签</button>
-              <button type="button" onClick={handleBulkCategory}>改分类</button>
-              <button type="button" onClick={() => handleBulkExport('markdown')}>导出 MD</button>
-              <button type="button" onClick={() => handleBulkExport('json')}>导出 JSON</button>
-              <button type="button" onClick={handleBulkDelete} style={{ color: 'var(--brand-error)' }}>删除</button>
+            <div className="flex flex-wrap items-center gap-3 px-3 py-2" style={{ background: 'var(--surface)', border: '1px solid var(--hairline)', borderLeft: '2px solid var(--accent)', color: 'var(--brand-tag)' }}>
+              <span className="font-semibold" style={{ color: 'var(--ink)' }}>已选择 {selectedIds.length} 条</span>
+              <button type="button" onClick={selectCurrentPage} className="hover:underline underline-offset-4">全选本页</button>
+              <button type="button" onClick={() => setSelectedIds([])} className="hover:underline underline-offset-4">清空</button>
+              <button type="button" onClick={handleBulkAddTags} className="hover:underline underline-offset-4">加标签</button>
+              <button type="button" onClick={handleBulkRemoveTags} className="hover:underline underline-offset-4">移除标签</button>
+              <button type="button" onClick={handleBulkCategory} className="hover:underline underline-offset-4">改分类</button>
+              <button type="button" onClick={() => handleBulkExport('markdown')} className="hover:underline underline-offset-4">导出 MD</button>
+              <button type="button" onClick={() => handleBulkExport('json')} className="hover:underline underline-offset-4">导出 JSON</button>
+              <button type="button" onClick={handleBulkDelete} style={{ color: 'var(--brand-error)' }} className="hover:underline underline-offset-4">删除</button>
             </div>
           )}
         </div>
       )}
 
       {/* Cards / empty */}
-      <div className="max-w-5xl mt-4">
+      <div className="max-w-5xl mt-5">
         {!isLoggedIn ? (
           <div
-            className="flex flex-col items-center justify-center py-16 rounded-lg"
+            className="flex flex-col items-center justify-center py-16"
             style={{
-              border: '1.5px dashed var(--hairline)',
-              background: 'var(--surface)',
-              
+              border: '1px dashed var(--hairline)',
+              borderRadius: 'var(--radius-sm)',
             }}
           >
-            <BookOpen className="w-10 h-10 mb-3" style={{ color: 'var(--muted)' }} />
-            <p className="text-sm text-center leading-relaxed" style={{ color: 'var(--stone)' }}>
+            <BookOpen className="w-9 h-9 mb-3" strokeWidth={1.4} style={{ color: 'var(--muted)' }} />
+            <p className="serif text-[15px] text-center leading-relaxed" style={{ color: 'var(--stone)' }}>
               请先登录后查看你的收藏。
             </p>
           </div>
         ) : loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="rounded-lg p-4 flex flex-col gap-3" style={cardStyle}>
+              <div key={i} className="p-4 flex flex-col gap-3" style={cardStyle}>
                 <div className="flex items-center gap-2">
-                  <Skeleton className="w-2 h-2 rounded-full" />
+                  <Skeleton className="w-2 h-2" />
                   <Skeleton className="h-4 flex-1" />
                 </div>
                 <Skeleton className="h-3 w-4/5" />
                 <Skeleton className="h-3 w-3/5" />
                 <div className="flex items-center gap-2 mt-1">
-                  <Skeleton className="h-5 w-14 rounded-full" />
-                  <Skeleton className="h-5 w-10 rounded-full" />
+                  <Skeleton className="h-5 w-14" />
+                  <Skeleton className="h-5 w-10" />
                 </div>
               </div>
             ))}
           </div>
         ) : loadError ? (
           <div
-            className="flex flex-col items-center justify-center py-16 rounded-lg gap-3"
+            className="flex flex-col items-center justify-center py-16 gap-4"
             style={{
-              border: '1.5px dashed rgba(239,68,68,0.35)',
-              background: 'var(--surface)',
+              border: '1px dashed rgba(168,52,44,0.4)',
+              borderRadius: 'var(--radius-sm)',
             }}
           >
-            <p className="text-sm text-center leading-relaxed" style={{ color: 'var(--brand-error)' }}>
+            <p className="serif text-[15px] text-center leading-relaxed" style={{ color: 'var(--brand-error)' }}>
               收藏加载失败：{loadError}
             </p>
             <button
               type="button"
               onClick={() => reload(query.trim(), category, tag, page, sort)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium"
-              style={{ background: 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium tracking-wide transition-colors"
+              style={{ background: 'transparent', color: 'var(--brand-tag)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
             >
               <RefreshCw className="w-3 h-3" /> 重试
             </button>
           </div>
         ) : !items.length ? (
           <div
-            className="flex flex-col items-center justify-center py-16 rounded-lg"
+            className="flex flex-col items-center justify-center py-16"
             style={{
-              border: '1.5px dashed var(--hairline)',
-              background: 'var(--surface)',
-              
+              border: '1px dashed var(--hairline)',
+              borderRadius: 'var(--radius-sm)',
             }}
           >
-            <BookOpen className="w-10 h-10 mb-3" style={{ color: 'var(--muted)' }} />
-            <p className="text-sm text-center leading-relaxed" style={{ color: 'var(--stone)' }}>
+            <BookOpen className="w-9 h-9 mb-3" strokeWidth={1.4} style={{ color: 'var(--muted)' }} />
+            <p className="serif text-[15px] text-center leading-relaxed" style={{ color: 'var(--stone)' }}>
               还没有收藏。先总结一个视频，然后
               <br />
               保存到收藏库。
@@ -700,19 +724,24 @@ export function FavoritesPage({
             {items.map((item) => (
               <article
                 key={item.id}
-                className="rounded-lg p-4 flex flex-col gap-3 relative"
-                style={cardStyle}
+                className="p-4 flex flex-col gap-3 relative transition-colors"
+                style={{ ...cardStyle, borderColor: selectedIds.includes(item.id) ? 'var(--accent)' : 'var(--hairline)' }}
               >
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); toggleSelect(item.id); }}
-                  className="absolute top-3 right-3 p-1 rounded-lg z-10"
-                  style={{ background: selectedIds.includes(item.id) ? 'var(--hairline)' : 'var(--canvas)', color: 'var(--brand-tag)', border: '1px solid var(--hairline)' }}
+                  className="absolute top-3 right-3 p-1 z-10 transition-colors"
+                  style={{
+                    background: selectedIds.includes(item.id) ? 'var(--primary)' : 'var(--surface-elevated)',
+                    color: selectedIds.includes(item.id) ? 'var(--on-primary)' : 'var(--stone)',
+                    border: '1px solid var(--hairline)',
+                    borderRadius: 'var(--radius-xs)',
+                  }}
                   title="选择"
                 >
                   {selectedIds.includes(item.id) ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
                 </button>
-                <div className="w-full h-28 rounded-md overflow-hidden relative" style={{ background: 'var(--surface)' }}>
+                <div className="w-full h-28 overflow-hidden relative" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-xs)' }}>
                   <CoverFallback item={item} />
                   {normalizeCoverUrl(item.pic) ? (
                     <img
@@ -728,28 +757,29 @@ export function FavoritesPage({
                   ) : null}
                 </div>
                 <h3
-                  className="text-sm font-bold leading-snug line-clamp-2"
+                  className="serif text-[15px] leading-snug line-clamp-2"
                   style={{ color: 'var(--ink)' }}
                 >
                   {highlightText(item.title, query)}
                 </h3>
-                <div className="flex flex-wrap gap-2 text-xs" style={{ color: 'var(--stone)' }}>
+                <div className="flex flex-wrap gap-1.5 kicker" style={{ color: 'var(--stone)' }}>
                   <span>{item.author}</span>
-                  <span>·</span>
+                  <span style={{ color: 'var(--hairline)' }}>/</span>
                   <span>{item.category || '待整理'}</span>
-                  <span>·</span>
-                  <span>{formatDate(item.created_at)}</span>
+                  <span style={{ color: 'var(--hairline)' }}>/</span>
+                  <span style={{ color: 'var(--muted)' }}>{formatDate(item.created_at)}</span>
                 </div>
                 {item.tags && item.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {item.tags.map((t) => (
                       <span
                         key={t}
-                        className="text-xs px-2 py-0.5 rounded-full"
+                        className="text-[10px] px-1.5 py-0.5"
                         style={{
-                          background: 'rgba(55,114,207,0.15)',
+                          background: 'transparent',
                           color: 'var(--brand-tag)',
                           border: '1px solid var(--hairline)',
+                          borderRadius: 'var(--radius-xs)',
                         }}
                       >
                         #{t}
@@ -758,19 +788,20 @@ export function FavoritesPage({
                   </div>
                 )}
                 {(item.snippet || item.summary) && (
-                  <p className="text-xs line-clamp-2" style={{ color: 'var(--steel)', lineHeight: 1.55 }}>
+                  <p className="text-xs line-clamp-2 leading-relaxed" style={{ color: 'var(--steel)' }}>
                     {highlightText((item.snippet || item.summary).replace(/<\/?mark>/g, '').replace(/[#>*`_\-]/g, '').slice(0, 140), query)}…
                   </p>
                 )}
-                <div className="flex flex-wrap gap-2 mt-auto pt-2">
+                <div className="flex flex-wrap gap-1.5 mt-auto pt-2 text-[11px]">
                   <button
                     type="button"
                     onClick={() => handleOpen(item.id)}
-                    className="text-xs px-2.5 py-1 rounded-full font-medium transition-all "
+                    className="px-2.5 py-1 font-medium tracking-wide transition-colors"
                     style={{
-                      background: 'var(--surface)',
-                      color: 'var(--brand-tag)',
-                      border: '1px solid var(--hairline)',
+                      background: 'var(--primary)',
+                      color: 'var(--on-primary)',
+                      border: '1px solid var(--primary)',
+                      borderRadius: 'var(--radius-xs)',
                     }}
                   >
                     打开
@@ -778,11 +809,12 @@ export function FavoritesPage({
                   <button
                     type="button"
                     onClick={() => handleClassify(item.id)}
-                    className="text-xs px-2.5 py-1 rounded-full font-medium transition-all "
+                    className="px-2.5 py-1 font-medium transition-colors"
                     style={{
-                      background: 'rgba(55,114,207,0.10)',
+                      background: 'transparent',
                       color: 'var(--brand-tag)',
-                      border: '1px solid rgba(55,114,207,0.22)',
+                      border: '1px solid var(--hairline)',
+                      borderRadius: 'var(--radius-xs)',
                     }}
                   >
                     归类
@@ -790,11 +822,12 @@ export function FavoritesPage({
                   <button
                     type="button"
                     onClick={() => fetchAndDownload('/api/export/' + item.id + '.pdf')}
-                    className="text-xs px-2.5 py-1 rounded-lg transition-all "
+                    className="px-2.5 py-1 transition-colors"
                     style={{
-                      background: 'var(--surface)',
+                      background: 'transparent',
                       color: 'var(--steel)',
                       border: '1px solid var(--hairline)',
+                      borderRadius: 'var(--radius-xs)',
                     }}
                   >
                     PDF
@@ -802,11 +835,12 @@ export function FavoritesPage({
                   <button
                     type="button"
                     onClick={() => fetchAndDownload('/api/export/' + item.id + '.md')}
-                    className="text-xs px-2.5 py-1 rounded-lg transition-all "
+                    className="px-2.5 py-1 transition-colors"
                     style={{
-                      background: 'var(--surface)',
+                      background: 'transparent',
                       color: 'var(--steel)',
                       border: '1px solid var(--hairline)',
+                      borderRadius: 'var(--radius-xs)',
                     }}
                   >
                     Markdown
@@ -814,11 +848,12 @@ export function FavoritesPage({
                   <button
                     type="button"
                     onClick={() => handleObsidian(item.id)}
-                    className="text-xs px-2.5 py-1 rounded-full font-medium transition-all "
+                    className="px-2.5 py-1 font-medium transition-colors"
                     style={{
-                      background: 'var(--primary)',
-                      color: 'var(--on-primary)',
-                      boxShadow: '0 2px 8px rgba(124,58,237,0.25)',
+                      background: 'transparent',
+                      color: 'var(--brand-tag)',
+                      border: '1px solid var(--hairline)',
+                      borderRadius: 'var(--radius-xs)',
                     }}
                   >
                     Obsidian
@@ -826,11 +861,12 @@ export function FavoritesPage({
                   <button
                     type="button"
                     onClick={() => handleDelete(item.id)}
-                    className="text-xs px-2 py-1 rounded-lg transition-all  ml-auto"
+                    className="px-2 py-1 transition-colors ml-auto"
                     style={{
-                      background: 'rgba(239,68,68,0.06)',
+                      background: 'transparent',
                       color: 'var(--brand-error)',
-                      border: '1px solid rgba(239,68,68,0.20)',
+                      border: '1px solid rgba(168,52,44,0.2)',
+                      borderRadius: 'var(--radius-xs)',
                     }}
                     title="删除"
                   >
@@ -844,25 +880,25 @@ export function FavoritesPage({
       </div>
 
       {isLoggedIn && total > pageSize && (
-        <div className="max-w-5xl mt-4 flex items-center justify-center gap-3 text-xs" style={{ color: 'var(--steel)' }}>
+        <div className="max-w-5xl mt-5 flex items-center justify-center gap-3 text-xs" style={{ color: 'var(--steel)' }}>
           <button
             type="button"
             disabled={page <= 1 || loading}
             onClick={() => handlePage(page - 1)}
-            className="px-3 py-1.5 rounded-full font-medium disabled:opacity-50"
-            style={{ background: 'var(--surface)', border: '1px solid var(--hairline)' }}
+            className="px-3 py-1.5 font-medium disabled:opacity-50 transition-colors"
+            style={{ background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
           >
             上一页
           </button>
-          <span>
-            第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页，共 {total} 条
+          <span className="kicker" style={{ color: 'var(--muted)' }}>
+            第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页 · 共 {total} 条
           </span>
           <button
             type="button"
             disabled={page >= Math.ceil(total / pageSize) || loading}
             onClick={() => handlePage(page + 1)}
-            className="px-3 py-1.5 rounded-full font-medium disabled:opacity-50"
-            style={{ background: 'var(--surface)', border: '1px solid var(--hairline)' }}
+            className="px-3 py-1.5 font-medium disabled:opacity-50 transition-colors"
+            style={{ background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
           >
             下一页
           </button>

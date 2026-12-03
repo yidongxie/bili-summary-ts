@@ -46,23 +46,28 @@ export function TagManagerModal({ tags, onClose, onRefresh, onShowToast }: TagMa
 
   return (
     <>
-    <div className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(13,45,69,0.45)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
+    <div className="dialog-overlay fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(36,31,23,0.45)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="标签管理"
-        className="dialog-card w-full max-w-lg rounded-lg p-6 flex flex-col gap-4"
+        className="dialog-card w-full max-w-lg p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--canvas)', border: '1px solid var(--hairline)' }}
+        style={{
+          background: 'var(--surface-elevated)',
+          border: '1px solid var(--hairline)',
+          borderRadius: 'var(--radius-sm)',
+          boxShadow: 'rgba(36,31,23,0.18) 0 24px 64px',
+        }}
       >
         <div>
-          <h3 className="text-base font-bold" style={{ color: 'var(--ink)' }}>标签管理</h3>
+          <h3 className="text-lg serif-display" style={{ color: 'var(--ink)' }}>标签管理</h3>
           <p className="text-xs mt-1" style={{ color: 'var(--stone)' }}>可重命名、合并或从所有收藏移除标签。</p>
         </div>
         <div className="max-h-80 overflow-y-auto flex flex-col gap-2">
           {tags.length ? tags.map((name) => (
-            <div key={name} className="flex items-center gap-1.5 rounded-md pl-3 pr-1.5 py-1.5" style={{ background: 'var(--surface)', border: '1px solid var(--hairline-soft)' }}>
+            <div key={name} className="flex items-center gap-1.5 pl-3 pr-1.5 py-1.5" style={{ background: 'transparent', border: '1px solid var(--hairline-soft)', borderRadius: 'var(--radius-xs)' }}>
               <span className="text-sm font-semibold flex-1 truncate" style={{ color: 'var(--brand-tag)' }}>#{name}</span>
               <button type="button" onClick={() => setPromptState({ kind: 'rename', tag: name })} title="重命名" aria-label={`重命名标签 ${name}`} className="icon-btn" style={{ width: 28, height: 28, background: 'transparent', border: '1px solid transparent' }}><Pencil className="w-3.5 h-3.5" /></button>
               <button type="button" onClick={() => setPromptState({ kind: 'merge', tag: name })} title="合并到其他标签" aria-label={`合并标签 ${name}`} className="icon-btn" style={{ width: 28, height: 28, background: 'transparent', border: '1px solid transparent' }}><Merge className="w-3.5 h-3.5" /></button>
@@ -70,7 +75,7 @@ export function TagManagerModal({ tags, onClose, onRefresh, onShowToast }: TagMa
             </div>
           )) : <EmptyState title="暂无标签" desc="收藏内容添加标签后会出现在这里。" />}
         </div>
-        <button type="button" onClick={onClose} className="self-end text-sm px-4 py-1.5 rounded-full" style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--hairline)' }}>完成</button>
+        <button type="button" onClick={onClose} className="self-end text-sm px-4 py-1.5" style={{ background: 'transparent', color: 'var(--ink)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}>完成</button>
       </div>
     </div>
 

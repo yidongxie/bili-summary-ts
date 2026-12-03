@@ -17,46 +17,47 @@ interface SettingsPageProps {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface-elevated)',
   border: '1px solid var(--hairline)',
+  borderRadius: 'var(--radius-sm)',
 };
 
 const inputStyle: React.CSSProperties = {
-  background: 'var(--canvas)',
+  background: 'var(--surface)',
   border: '1px solid var(--hairline)',
   color: 'var(--ink)',
-  borderRadius: '0.625rem',
+  borderRadius: 'var(--radius-xs)',
   padding: '0.5rem 0.75rem',
   fontSize: 13,
   width: '100%',
-  outline: 'none',
 };
 
 const labelStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: 'var(--steel)',
-  marginBottom: 4,
+  fontSize: 11,
+  letterSpacing: '0.08em',
+  color: 'var(--stone)',
+  marginBottom: 5,
   display: 'block',
 };
 
-function LogoIcon({ letter, gradient }: { letter: string; gradient: string }) {
+function SectionMark({ letter, tone }: { letter: string; tone: string }) {
   return (
     <div
-      className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
-      style={{ background: gradient, boxShadow: '0 2px 8px rgba(0,0,0,0.12)' }}
+      className="w-9 h-9 flex items-center justify-center shrink-0"
+      style={{ border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)', background: 'var(--surface)' }}
     >
-      <span className="text-white font-bold text-sm">{letter}</span>
+      <span className="serif-display text-base leading-none" style={{ color: tone }}>{letter}</span>
     </div>
   );
 }
 
 function SectionTitle({ title, desc }: { title: string; desc: string }) {
   return (
-    <div className="flex flex-col gap-0.5 flex-1">
-      <span className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>
+    <div className="flex flex-col gap-1 flex-1">
+      <span className="serif-display text-[15px]" style={{ color: 'var(--ink)' }}>
         {title}
       </span>
-      <span className="text-xs" style={{ color: 'var(--stone)' }}>
+      <span className="text-xs leading-relaxed" style={{ color: 'var(--stone)' }}>
         {desc}
       </span>
     </div>
@@ -236,231 +237,241 @@ export function SettingsPage({
   }
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto px-8 py-8">
-      <div className="mb-6">
-        <h2 className="text-xl font-bold" style={{ color: 'var(--ink)' }}>
-          设置
-        </h2>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--stone)' }}>
-          配置收藏偏好、平台 Cookies 与 Obsidian 集成。
-        </p>
-      </div>
+    <div className="flex flex-col h-full overflow-y-auto px-5 sm:px-8 py-8 sm:py-10">
+      <div className="max-w-4xl w-full mx-auto">
+        <header>
+          <span className="kicker" style={{ color: 'var(--accent)' }}>设置 · Preferences</span>
+          <h2 className="serif-display text-[26px] mt-1.5" style={{ color: 'var(--ink)' }}>设置</h2>
+          <p className="text-[13px] mt-2" style={{ color: 'var(--stone)' }}>
+            配置收藏偏好、平台 Cookies 与 Obsidian 集成。
+          </p>
+        </header>
 
-      {configError && (
-        <div
-          className="mb-4 max-w-4xl rounded-lg px-4 py-3 text-xs flex flex-wrap items-center gap-2"
-          style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', color: 'var(--brand-error)' }}
-        >
-          <span>配置加载失败：{configError}。为避免用默认值覆盖已保存的设置，保存已暂时禁用。</span>
-          <button
-            type="button"
-            onClick={() => { setStatus(null); void loadConfig(); }}
-            className="px-2.5 py-1 rounded-full font-medium"
-            style={{ background: 'var(--canvas)', border: '1px solid rgba(239,68,68,0.3)' }}
-          >
-            重试加载
-          </button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-4xl">
-        {/* General */}
-        <div className="rounded-lg p-5 flex flex-col gap-4" style={cardStyle}>
-          <div className="flex items-center gap-3">
-            <LogoIcon letter="G" gradient="linear-gradient(135deg,#34d399,#06b6d4)" />
-            <SectionTitle title="通用偏好" desc="控制新总结被创建后使用的保存分类与平台 Cookies。" />
-          </div>
-
-          <div>
-            <label style={labelStyle}>默认保存分类</label>
-            <input
-              style={inputStyle}
-              type="text"
-              value={defaultCategory}
-              onChange={(e) => setDefaultCategory(e.target.value)}
-            />
-          </div>
-
-          <div className="border-t pt-3" style={{ borderColor: 'rgba(55,114,207,0.15)' }}>
-            <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
-              <label style={labelStyle}>yt-dlp Cookies（B站高清下载 / 抖音 / 小红书等）</label>
-              <button
-                type="button"
-                onClick={handleCopyBiliScript}
-                className="text-xs px-2.5 py-1 rounded-full font-medium"
-                style={{ color: 'var(--brand-tag)', background: 'rgba(55,114,207,0.10)', border: '1px solid rgba(55,114,207,0.22)' }}
-              >
-                复制 B站提取脚本
-              </button>
-            </div>
-            <textarea
-              style={{ ...inputStyle, minHeight: 120, resize: 'vertical', fontFamily: '"Geist Mono", "SF Mono", Menlo, Consolas, monospace', fontSize: 12 }}
-              placeholder={ytDlpCookiesSet ? '已保存，留空则不修改；粘贴新内容后保存可更新' : '粘贴提取到的 cookies；留空保存不会修改现有 Cookies'}
-              value={ytDlpCookies}
-              onChange={(e) => setYtDlpCookies(e.target.value)}
-            />
-            <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
-              <KeyStatus configured={ytDlpCookiesSet} />
-              <span className="text-xs" style={{ color: 'var(--stone)' }}>
-                Cookies 会加密保存；留空保存不会修改现有 Cookies。
-              </span>
-              {ytDlpCookiesSet && (
-                <button
-                  type="button"
-                  onClick={handleClearYtDlpCookies}
-                  className="text-xs px-2 py-1 rounded-full font-medium"
-                  style={{ color: 'var(--brand-error)', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.20)' }}
-                >
-                  清空 Cookies
-                </button>
-              )}
-            </div>
-            <div className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--stone)' }}>
-              <b>一键提取：</b>点「复制 B站提取脚本」→ 打开 <b>bilibili.com</b> 并按 <b>F12</b> → 切到 <b>Console</b>（控制台）→ 粘贴运行 → 自动复制 → 回到本页粘贴到上方输入框即可。
-            </div>
-            <div className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--stone)' }}>
-              脚本会提取 <span style={{ color: 'var(--brand-tag)', fontFamily: '"Geist Mono", monospace' }}>SESSDATA</span> 等 B站 cookies，用于解锁 <b>1080p 高清下载</b>（未登录时自动降级到 360p）。也可手动复制：浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 bilibili.com 下的整段 cookies。
-            </div>
-            <div
-              className="mt-2 rounded-md px-3 py-2 text-xs leading-relaxed"
-              style={{ background: 'rgba(55,114,207,0.08)', border: '1px solid rgba(55,114,207,0.18)', color: 'var(--steel)' }}
-            >
-              粘贴内容需包含类似下面格式的一行（Netscape cookies.txt 或 header 格式均可，可直接整段粘贴）：
-              <div
-                className="mt-1 rounded px-2 py-1 overflow-x-auto whitespace-pre"
-                style={{ background: 'rgba(0,0,0,0.05)', fontFamily: '"Geist Mono", monospace', fontSize: 11 }}
-              >
-                bilibili.com&#9;TRUE&#9;/&#9;FALSE&#9;2147483647&#9;SESSDATA&#9;你的SESSDATA值
-              </div>
-              或：<span style={{ fontFamily: '"Geist Mono", monospace' }}>SESSDATA=你的SESSDATA值; bili_jct=...</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Obsidian */}
-        <div className="rounded-lg p-5 flex flex-col gap-4" style={cardStyle}>
-          <div className="flex items-center gap-3">
-            <LogoIcon letter="O" gradient="var(--primary)" />
-            <SectionTitle
-              title="Obsidian Vault"
-              desc="通过浏览器拉起本机 Obsidian 客户端接收笔记。"
-            />
-          </div>
-
-          <div>
-            <label style={labelStyle}>Vault 名称</label>
-            <input
-              style={inputStyle}
-              type="text"
-              placeholder="例如 MyVault"
-              value={obsidianVault}
-              onChange={(e) => setObsidianVault(e.target.value)}
-            />
-            <p className="text-xs mt-1.5" style={{ color: 'var(--stone)' }}>
-              就是 Obsidian 侧栏顶部显示的 vault 名；留空则由 Obsidian 默认 vault 接收。
-            </p>
-          </div>
-
-          <div>
-            <label style={labelStyle}>Vault 中的子文件夹</label>
-            <input
-              style={inputStyle}
-              type="text"
-              value={obsidianSubfolder}
-              onChange={(e) => setObsidianSubfolder(e.target.value)}
-            />
-          </div>
-        </div>
-
-        {/* API 访问 / MCP */}
-        <div className="rounded-lg p-5 flex flex-col gap-4" style={cardStyle}>
-          <div className="flex items-center gap-3">
-            <LogoIcon letter="A" gradient="linear-gradient(135deg,#f59e0b,#ef4444)" />
-            <SectionTitle
-              title="API 访问 / MCP"
-              desc="生成一个 API Token，供 MCP / OpenAPI / Agent 以 Bearer 方式调用你的收藏库。"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <KeyStatus configured={apiTokenSet} />
-              <button
-                type="button"
-                onClick={handleGenerateToken}
-                className="text-xs px-2.5 py-1 rounded-full font-medium"
-                style={{ background: 'rgba(245,158,11,0.12)', color: 'var(--brand-warn)', border: '1px solid rgba(245,158,11,0.25)' }}
-              >
-                {apiTokenSet ? '重新生成 Token' : '生成 Token'}
-              </button>
-            </div>
-            {apiToken && (
-              <div className="mt-2 flex items-center gap-2">
-                <code
-                  className="flex-1 truncate rounded-md px-3 py-2 text-xs"
-                  style={{ background: 'rgba(0,0,0,0.05)', fontFamily: '"Geist Mono", monospace', color: 'var(--ink)' }}
-                >
-                  {apiToken}
-                </code>
-                <button
-                  type="button"
-                  onClick={handleCopyToken}
-                  className="text-xs px-2.5 py-1 rounded-full font-medium"
-                  style={{ color: 'var(--brand-tag)', background: 'rgba(55,114,207,0.10)', border: '1px solid rgba(55,114,207,0.22)' }}
-                >
-                  复制
-                </button>
-              </div>
-            )}
-            <p className="text-xs mt-2 leading-relaxed" style={{ color: 'var(--stone)' }}>
-              MCP 端点：<code style={{ fontFamily: '"Geist Mono", monospace' }}>/api/mcp</code>；OpenAPI 文档：<code style={{ fontFamily: '"Geist Mono", monospace' }}>/api/openapi.json</code>；发现文件：<code style={{ fontFamily: '"Geist Mono", monospace' }}>/.well-known/mcp.json</code>。调用时携带请求头 <code style={{ fontFamily: '"Geist Mono", monospace' }}>Authorization: Bearer &lt;token&gt;</code>。
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex justify-end items-center gap-3 max-w-4xl mt-6">
-        {status && (
-          <span
-            className="text-xs px-3 py-1.5 rounded-lg"
+        {configError && (
+          <div
+            className="mt-6 px-4 py-3 text-xs flex flex-wrap items-center gap-2"
             style={{
-              background:
-                status.type === 'ok'
-                  ? 'rgba(5,150,105,0.10)'
-                  : status.type === 'error'
-                    ? 'rgba(239,68,68,0.10)'
-                    : 'rgba(55,114,207,0.15)',
-              color:
-                status.type === 'ok'
-                  ? 'var(--primary)'
-                  : status.type === 'error'
-                    ? 'var(--brand-error)'
-                    : 'var(--brand-tag)',
-              border: `1px solid ${
-                status.type === 'ok'
-                  ? 'rgba(5,150,105,0.25)'
-                  : status.type === 'error'
-                    ? 'rgba(239,68,68,0.25)'
-                    : 'var(--hairline)'
-              }`,
+              background: 'var(--surface)',
+              border: '1px solid var(--hairline)',
+              borderLeft: '3px solid var(--brand-error)',
+              borderRadius: 'var(--radius-xs)',
+              color: 'var(--brand-error)',
             }}
           >
-            {status.msg}
-          </span>
+            <span className="leading-relaxed">配置加载失败：{configError}。为避免用默认值覆盖已保存的设置，保存已暂时禁用。</span>
+            <button
+              type="button"
+              onClick={() => { setStatus(null); void loadConfig(); }}
+              className="px-2.5 py-1 font-medium transition-colors"
+              style={{ background: 'transparent', color: 'var(--ink)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
+            >
+              重试加载
+            </button>
+          </div>
         )}
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving || !!configError}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-medium transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
-          style={{
-            background: 'var(--primary)',
-            color: 'var(--on-primary)',
-          }}
-        >
-          <Save className="w-4 h-4" />
-          {saving ? '保存中…' : '保存设置'}
-        </button>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
+          {/* General */}
+          <div className="p-5 flex flex-col gap-4" style={cardStyle}>
+            <div className="flex items-center gap-3">
+              <SectionMark letter="通" tone="var(--brand-green-deep)" />
+              <SectionTitle title="通用偏好" desc="控制新总结被创建后使用的保存分类与平台 Cookies。" />
+            </div>
+
+            <div>
+              <label style={labelStyle}>默认保存分类</label>
+              <input
+                style={inputStyle}
+                type="text"
+                value={defaultCategory}
+                onChange={(e) => setDefaultCategory(e.target.value)}
+              />
+            </div>
+
+            <div className="border-t pt-4" style={{ borderColor: 'var(--hairline-soft)' }}>
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
+                <label style={labelStyle}>yt-dlp Cookies（B站高清下载 / 抖音 / 小红书等）</label>
+                <button
+                  type="button"
+                  onClick={handleCopyBiliScript}
+                  className="text-xs px-2.5 py-1 font-medium transition-colors"
+                  style={{ color: 'var(--brand-tag)', background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
+                >
+                  复制 B站提取脚本
+                </button>
+              </div>
+              <textarea
+                style={{ ...inputStyle, minHeight: 120, resize: 'vertical', fontFamily: '"Geist Mono", "SF Mono", Menlo, Consolas, monospace', fontSize: 12 }}
+                placeholder={ytDlpCookiesSet ? '已保存，留空则不修改；粘贴新内容后保存可更新' : '粘贴提取到的 cookies；留空保存不会修改现有 Cookies'}
+                value={ytDlpCookies}
+                onChange={(e) => setYtDlpCookies(e.target.value)}
+              />
+              <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
+                <KeyStatus configured={ytDlpCookiesSet} />
+                <span className="text-xs" style={{ color: 'var(--stone)' }}>
+                  Cookies 会加密保存；留空保存不会修改现有 Cookies。
+                </span>
+                {ytDlpCookiesSet && (
+                  <button
+                    type="button"
+                    onClick={handleClearYtDlpCookies}
+                    className="text-xs px-2 py-1 font-medium transition-colors"
+                    style={{ color: 'var(--brand-error)', background: 'transparent', border: '1px solid rgba(168,52,44,0.25)', borderRadius: 'var(--radius-xs)' }}
+                  >
+                    清空 Cookies
+                  </button>
+                )}
+              </div>
+              <div className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--stone)' }}>
+                <b style={{ color: 'var(--ink)' }}>一键提取：</b>点「复制 B站提取脚本」→ 打开 <b style={{ color: 'var(--ink)' }}>bilibili.com</b> 并按 <b style={{ color: 'var(--ink)' }}>F12</b> → 切到 <b style={{ color: 'var(--ink)' }}>Console</b>（控制台）→ 粘贴运行 → 自动复制 → 回到本页粘贴到上方输入框即可。
+              </div>
+              <div className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--stone)' }}>
+                脚本会提取 <span style={{ color: 'var(--brand-tag)', fontFamily: '"Geist Mono", monospace' }}>SESSDATA</span> 等 B站 cookies，用于解锁 <b style={{ color: 'var(--ink)' }}>1080p 高清下载</b>（未登录时自动降级到 360p）。也可手动复制：浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 bilibili.com 下的整段 cookies。
+              </div>
+              <div
+                className="mt-2 px-3 py-2 text-xs leading-relaxed"
+                style={{ background: 'var(--surface)', border: '1px solid var(--hairline-soft)', borderRadius: 'var(--radius-xs)', color: 'var(--steel)' }}
+              >
+                粘贴内容需包含类似下面格式的一行（Netscape cookies.txt 或 header 格式均可，可直接整段粘贴）：
+                <div
+                  className="mt-1 px-2 py-1 overflow-x-auto whitespace-pre"
+                  style={{ background: 'var(--canvas)', border: '1px solid var(--hairline-soft)', fontFamily: '"Geist Mono", monospace', fontSize: 11, borderRadius: 2 }}
+                >
+                  bilibili.com&#9;TRUE&#9;/&#9;FALSE&#9;2147483647&#9;SESSDATA&#9;你的SESSDATA值
+                </div>
+                或：<span style={{ fontFamily: '"Geist Mono", monospace' }}>SESSDATA=你的SESSDATA值; bili_jct=...</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Obsidian */}
+          <div className="p-5 flex flex-col gap-4" style={cardStyle}>
+            <div className="flex items-center gap-3">
+              <SectionMark letter="O" tone="var(--accent)" />
+              <SectionTitle
+                title="Obsidian Vault"
+                desc="通过浏览器拉起本机 Obsidian 客户端接收笔记。"
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Vault 名称</label>
+              <input
+                style={inputStyle}
+                type="text"
+                placeholder="例如 MyVault"
+                value={obsidianVault}
+                onChange={(e) => setObsidianVault(e.target.value)}
+              />
+              <p className="text-xs mt-1.5 leading-relaxed" style={{ color: 'var(--stone)' }}>
+                就是 Obsidian 侧栏顶部显示的 vault 名；留空则由 Obsidian 默认 vault 接收。
+              </p>
+            </div>
+
+            <div>
+              <label style={labelStyle}>Vault 中的子文件夹</label>
+              <input
+                style={inputStyle}
+                type="text"
+                value={obsidianSubfolder}
+                onChange={(e) => setObsidianSubfolder(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* API 访问 / MCP */}
+          <div className="p-5 flex flex-col gap-4" style={cardStyle}>
+            <div className="flex items-center gap-3">
+              <SectionMark letter="A" tone="var(--brand-warn)" />
+              <SectionTitle
+                title="API 访问 / MCP"
+                desc="生成一个 API Token，供 MCP / OpenAPI / Agent 以 Bearer 方式调用你的收藏库。"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <KeyStatus configured={apiTokenSet} />
+                <button
+                  type="button"
+                  onClick={handleGenerateToken}
+                  className="text-xs px-2.5 py-1 font-medium transition-colors"
+                  style={{ background: 'transparent', color: 'var(--brand-warn)', border: '1px solid rgba(168,106,28,0.35)', borderRadius: 'var(--radius-xs)' }}
+                >
+                  {apiTokenSet ? '重新生成 Token' : '生成 Token'}
+                </button>
+              </div>
+              {apiToken && (
+                <div className="mt-2 flex items-center gap-2">
+                  <code
+                    className="flex-1 truncate px-3 py-2 text-xs"
+                    style={{ background: 'var(--surface)', border: '1px solid var(--hairline-soft)', borderRadius: 'var(--radius-xs)', fontFamily: '"Geist Mono", monospace', color: 'var(--ink)' }}
+                  >
+                    {apiToken}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopyToken}
+                    className="text-xs px-2.5 py-1 font-medium transition-colors"
+                    style={{ color: 'var(--brand-tag)', background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-xs)' }}
+                  >
+                    复制
+                  </button>
+                </div>
+              )}
+              <p className="text-xs mt-2 leading-relaxed" style={{ color: 'var(--stone)' }}>
+                MCP 端点：<code style={{ fontFamily: '"Geist Mono", monospace' }}>/api/mcp</code>；OpenAPI 文档：<code style={{ fontFamily: '"Geist Mono", monospace' }}>/api/openapi.json</code>；发现文件：<code style={{ fontFamily: '"Geist Mono", monospace' }}>/.well-known/mcp.json</code>。调用时携带请求头 <code style={{ fontFamily: '"Geist Mono", monospace' }}>Authorization: Bearer &lt;token&gt;</code>。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end items-center gap-3 mt-8 pt-5 border-t" style={{ borderColor: 'var(--hairline)' }}>
+          {status && (
+            <span
+              className="text-xs px-3 py-1.5"
+              style={{
+                background:
+                  status.type === 'ok'
+                    ? 'rgba(63,107,82,0.08)'
+                    : status.type === 'error'
+                      ? 'rgba(168,52,44,0.08)'
+                      : 'var(--surface)',
+                color:
+                  status.type === 'ok'
+                    ? 'var(--brand-green-deep)'
+                    : status.type === 'error'
+                      ? 'var(--brand-error)'
+                      : 'var(--brand-tag)',
+                border: `1px solid ${
+                  status.type === 'ok'
+                    ? 'rgba(63,107,82,0.25)'
+                    : status.type === 'error'
+                      ? 'rgba(168,52,44,0.25)'
+                      : 'var(--hairline)'
+                }`,
+                borderRadius: 'var(--radius-xs)',
+              }}
+            >
+              {status.msg}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving || !!configError}
+            className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium tracking-wide transition-opacity disabled:opacity-60 disabled:cursor-not-allowed"
+            style={{
+              background: 'var(--primary)',
+              color: 'var(--on-primary)',
+              border: '1px solid var(--primary)',
+              borderRadius: 'var(--radius-xs)',
+            }}
+          >
+            <Save className="w-4 h-4" />
+            {saving ? '保存中…' : '保存设置'}
+          </button>
+        </div>
       </div>
 
       <ConfirmModal

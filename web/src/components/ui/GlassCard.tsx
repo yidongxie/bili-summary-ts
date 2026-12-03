@@ -8,13 +8,15 @@ interface GlassCardProps extends PropsWithChildren {
   style?: React.CSSProperties;
 }
 
+// Kept the historical name so call sites stay stable; surfaces are now
+// paper stock rather than glass.
 const variants: Record<GlassCardVariant, React.CSSProperties> = {
   default: {
-    background: 'var(--canvas)',
+    background: 'var(--surface-elevated)',
     border: '1px solid var(--hairline)',
   },
   readable: {
-    background: 'var(--canvas)',
+    background: 'var(--surface-elevated)',
     border: '1px solid var(--hairline)',
   },
   subtle: {
@@ -25,7 +27,7 @@ const variants: Record<GlassCardVariant, React.CSSProperties> = {
 
 export const GlassCard = React.memo(function GlassCard({ children, className = '', variant = 'default', style }: GlassCardProps) {
   return (
-    <div className={`rounded-lg ${className}`} style={{ ...variants[variant], ...style }}>
+    <div className={className} style={{ borderRadius: 'var(--radius-sm)', ...variants[variant], ...style }}>
       {children}
     </div>
   );
