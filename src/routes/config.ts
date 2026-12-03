@@ -3,6 +3,7 @@ import Database from "better-sqlite3";
 import { getPublicConfig, getDecryptedConfig, saveConfig as saveUserConfig, generateApiToken, getApiToken } from "../db/configStore";
 import { isSafeUpstreamUrl } from "./utils";
 import { isSafePublicHttpUrl, assertSafePublicUrl } from "../common/urlSafety";
+import { isAliyunAsr, aliyunOrigin } from "../whisper/aliyunAsr";
 import { enforceRateLimit } from "../common/rateLimit";
 
 // Connection tests are a classic SSRF primitive: they hit a user-supplied URL
@@ -46,8 +47,8 @@ export function createConfigRouter(db: Database.Database): Router {
           default_category: "待整理",
           deepseek_base_url: "https://api.deepseek.com/v1",
           deepseek_model: "deepseek-v4-flash",
-          whisper_base_url: "https://api.siliconflow.cn/v1",
-          whisper_model: "TeleAI/TeleSpeechASR",
+          whisper_base_url: "https://dashscope.aliyuncs.com/api/v1",
+          whisper_model: "qwen-audio-3.1-asr-flash-filetrans",
           embedding_model: "BAAI/bge-m3",
           vision_model: "",
           obsidian_folder: "BiliStudy",
@@ -138,12 +139,16 @@ export function createConfigRouter(db: Database.Database): Router {
 
     const config = getDecryptedConfig(db, userId);
     const apiKey = String(req.body.whisper_api_key || config.whisper_api_key || "").trim();
-    const baseUrl = String(req.body.whisper_base_url || config.whisper_base_url || "https://api.siliconflow.cn/v1").replace(/\/+$/, "");
+    const baseUrl = String(req.body.whisper_base_url || config.whisper_base_url || "https://dashscope.aliyuncs.com/api/v1").replace(/\/+$/, "");
     if (!apiKey) { res.status(400).json({ success: false, error: "请先填写 Whisper API Key" }); return; }
     if (!(await endpointUrlAllowed(baseUrl, !!req.user?.is_admin))) { res.status(400).json({ success: false, error: "不允许连接到该地址" }); return; }
 
     try {
-      const r = await fetch(baseUrl + "/models", { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(30000), redirect: "manual" });
+      // DashScope has no native /api/v1/models; its OpenAI-compatible root does.
+      const modelsUrl = isAliyunAsr(baseUrl)
+        ? `${aliyunOrigin(baseUrl)}/compatible-mode/v1/models`
+        : baseUrl + "/models";
+      const r = await fetch(modelsUrl, { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(30000), redirect: "manual" });
       if (!r.ok) {
         const text = await r.text().catch(() => r.statusText);
         res.status(400).json({ success: false, error: `连接失败 (${r.status}): ${text.slice(0, 200)}` });

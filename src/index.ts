@@ -15,6 +15,7 @@ import { createAuthRouter } from "./db/auth";
 import { createTaskRouter } from "./db/taskQueue";
 import { runStartupMaintenance, scheduleMaintenance } from "./db/maintenance";
 import { createApiRouter } from "./routes/api";
+import { createAsrAudioRouter } from "./routes/asrAudio";
 
 const HOST = process.env.HOST || "0.0.0.0";
 const PORT = parseInt(process.env.PORT || "8080", 10);
@@ -155,6 +156,9 @@ app.use(createAuthRouter(db));
 // API routes
 app.use(createApiRouter(db));
 app.use(createTaskRouter(db));
+
+// Public token-gated temp audio for Alibaba DashScope Paraformer (no session auth).
+app.use(createAsrAudioRouter());
 
 // ── SEO files (robots.txt / sitemap.xml previously 404) ─────────────
 function siteOrigin(req: Request): string {

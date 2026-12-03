@@ -5,6 +5,7 @@ import { postJson } from "../common/http";
 import { isSafeUpstreamUrl } from "../common/urlSafety";
 import { getDecryptedConfig } from "../db/configStore";
 import { saveEmbedding, saveSegmentEmbeddings } from "../db/embeddingStore";
+import { isAliyunAsr } from "../whisper/aliyunAsr";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL?.trim().toLowerCase() || "";
 const DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1";
@@ -16,11 +17,44 @@ export interface EmbeddingConfig {
   model: string;
 }
 
-/** Resolve the embedding config, falling back to the admin's SiliconFlow key. */
+function cleanKey(v: unknown): string {
+  return String(v ?? "").replace(/[\r\n\s]+/g, "").trim();
+}
+
+/**
+ * Resolve the embedding config. Embeddings are decoupled from the ASR provider:
+ * they stay on an OpenAI-compatible /embeddings host (SiliconFlow bge-m3) even
+ * when ASR moves to Alibaba DashScope, so existing vectors remain comparable.
+ * A dedicated EMBEDDING_API_KEY takes priority; the legacy Whisper credential is
+ * reused only when it is NOT an Alibaba ASR endpoint (DashScope keys/endpoints
+ * must never be sent to /embeddings with a bge-m3 model).
+ */
 export function getEmbeddingConfig(db: Database.Database, userId: number): EmbeddingConfig | null {
   const config = getDecryptedConfig(db, userId);
-  if (config.whisper_api_key) {
-    return { apiKey: config.whisper_api_key, baseUrl: config.whisper_base_url || DEFAULT_BASE_URL, model: config.embedding_model || DEFAULT_EMBEDDING_MODEL };
+  const model = config.embedding_model || DEFAULT_EMBEDDING_MODEL;
+
+  // 1. Dedicated server-managed embedding credential.
+  const embKey = cleanKey(process.env.EMBEDDING_API_KEY);
+  if (embKey) {
+    return {
+      apiKey: embKey,
+      baseUrl: String(process.env.EMBEDDING_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, ""),
+      model: cleanKey(process.env.EMBEDDING_MODEL) || model,
+    };
+  }
+
+  // 2. Preserved embedding credential (migrated off the legacy SiliconFlow ASR key).
+  if (config.embedding_api_key) {
+    return {
+      apiKey: config.embedding_api_key,
+      baseUrl: String(process.env.EMBEDDING_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, ""),
+      model,
+    };
+  }
+
+  // 3. Legacy: reuse the user's Whisper credential when it is embedding-capable.
+  if (config.whisper_api_key && !isAliyunAsr(config.whisper_base_url)) {
+    return { apiKey: config.whisper_api_key, baseUrl: config.whisper_base_url || DEFAULT_BASE_URL, model };
   }
   if (ADMIN_EMAIL) {
     const user = db.prepare("SELECT email FROM users WHERE id = ?").get(userId) as { email?: string } | undefined;
@@ -28,20 +62,23 @@ export function getEmbeddingConfig(db: Database.Database, userId: number): Embed
       const admin = db.prepare("SELECT id FROM users WHERE email = ?").get(ADMIN_EMAIL) as { id?: number } | undefined;
       if (admin?.id) {
         const ac = getDecryptedConfig(db, admin.id);
-        if (ac.whisper_api_key) {
+        if (ac.embedding_api_key) {
+          return { apiKey: ac.embedding_api_key, baseUrl: String(process.env.EMBEDDING_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, ""), model: ac.embedding_model || DEFAULT_EMBEDDING_MODEL };
+        }
+        if (ac.whisper_api_key && !isAliyunAsr(ac.whisper_base_url)) {
           return { apiKey: ac.whisper_api_key, baseUrl: ac.whisper_base_url || DEFAULT_BASE_URL, model: ac.embedding_model || DEFAULT_EMBEDDING_MODEL };
         }
       }
     }
   }
-  // Final fallback: server-managed key from the environment with a trusted
-  // base URL/model, so the internal key can't leak to user endpoints.
-  const envKey = String(process.env.WHISPER_API_KEY || "").replace(/[\r\n\s]+/g, "").trim();
-  if (envKey) {
+  // Final fallback: server-managed Whisper key, again only for non-Alibaba hosts.
+  const envKey = cleanKey(process.env.WHISPER_API_KEY);
+  const envBase = String(process.env.WHISPER_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, "");
+  if (envKey && !isAliyunAsr(envBase)) {
     return {
       apiKey: envKey,
-      baseUrl: String(process.env.WHISPER_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, ""),
-      model: String(process.env.EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL).trim(),
+      baseUrl: envBase,
+      model: cleanKey(process.env.EMBEDDING_MODEL) || DEFAULT_EMBEDDING_MODEL,
     };
   }
   return null;

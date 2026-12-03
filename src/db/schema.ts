@@ -47,6 +47,7 @@ export interface DbUserConfig {
   api_key_enc: string;
   password_hash: string;
   whisper_api_key_enc: string;
+  embedding_api_key_enc: string;
   yt_dlp_cookies_enc: string;
   whisper_base_url: string;
   whisper_model: string;
@@ -127,9 +128,10 @@ export function createDb(dataDir: string): Database.Database {
       api_key_enc TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL DEFAULT '',
       whisper_api_key_enc TEXT NOT NULL DEFAULT '',
+      embedding_api_key_enc TEXT NOT NULL DEFAULT '',
       yt_dlp_cookies_enc TEXT NOT NULL DEFAULT '',
-      whisper_base_url TEXT NOT NULL DEFAULT 'https://api.siliconflow.cn/v1',
-      whisper_model TEXT NOT NULL DEFAULT 'TeleAI/TeleSpeechASR',
+      whisper_base_url TEXT NOT NULL DEFAULT 'https://dashscope.aliyuncs.com/api/v1',
+      whisper_model TEXT NOT NULL DEFAULT 'qwen-audio-3.1-asr-flash-filetrans',
       deepseek_base_url TEXT NOT NULL DEFAULT 'https://api.deepseek.com/v1',
       deepseek_model TEXT NOT NULL DEFAULT 'deepseek-v4-flash',
       obsidian_folder TEXT NOT NULL DEFAULT 'BiliStudy',
@@ -361,6 +363,9 @@ export function createDb(dataDir: string): Database.Database {
   }
   if (!have.has("api_token")) {
     db.exec("ALTER TABLE user_configs ADD COLUMN api_token TEXT NOT NULL DEFAULT ''");
+  }
+  if (!have.has("embedding_api_key_enc")) {
+    db.exec("ALTER TABLE user_configs ADD COLUMN embedding_api_key_enc TEXT NOT NULL DEFAULT ''");
   }
   try {
     db.exec("CREATE INDEX IF NOT EXISTS idx_user_configs_api_token ON user_configs(api_token)");

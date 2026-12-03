@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from 'react';
 
 type Theme = 'light' | 'dark';
 
@@ -25,9 +25,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem('bilistudy-theme', theme); } catch {}
   }, [theme]);
 
+  const xfadeTimer = useRef<number | undefined>(undefined);
+
   const toggle = useCallback(() => {
+    const root = document.documentElement;
+    root.classList.add('theme-xfade');
+    window.clearTimeout(xfadeTimer.current);
+    xfadeTimer.current = window.setTimeout(() => root.classList.remove('theme-xfade'), 500);
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
+
+  useEffect(() => () => window.clearTimeout(xfadeTimer.current), []);
 
   return (
     <ThemeContext.Provider value={{ theme, toggle }}>

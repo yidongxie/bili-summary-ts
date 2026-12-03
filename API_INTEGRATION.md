@@ -360,10 +360,22 @@ DEFAULT_API_KEY=
 DEFAULT_BASE_URL=https://api.deepseek.com/v1
 DEFAULT_MODEL=deepseek-chat
 
-# Whisper 配置
+# ASR 配置（默认阿里云百炼 DashScope）
+# WHISPER_API_KEY 填 DashScope API Key（sk-...）
+# qwen-audio-3.1-asr-flash-filetrans：录音文件识别（异步 submit→poll→下载），原生毫秒时间戳，≤12 小时，需要公网音频地址（PUBLIC_BASE_URL / BASE_URL 为公网域名）
+# paraformer-v2 及其它 *-filetrans 模型共用同一异步通道；qwen3-asr-flash：base64 内联，≤5 分钟/片，无需公网地址，纯文本（本地开发自动回退到此）
 WHISPER_API_KEY=
-WHISPER_BASE_URL=https://api.siliconflow.cn/v1
-WHISPER_MODEL=FunAudioLLM/SenseVoiceSmall
+WHISPER_BASE_URL=https://dashscope.aliyuncs.com/api/v1
+WHISPER_MODEL=qwen-audio-3.1-asr-flash-filetrans
+
+# Paraformer 临时音频的公网来源（缺省回退到 BASE_URL，需为公网域名）
+PUBLIC_BASE_URL=https://xydong.site
+
+# 向量化（语义搜索 / 问库 RAG）与 ASR 解耦，仍走 SiliconFlow bge-m3，
+# 保证已有向量可比。EMBEDDING_API_KEY 填原来用于 ASR 的 SiliconFlow Key。
+EMBEDDING_API_KEY=
+EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
+EMBEDDING_MODEL=BAAI/bge-m3
 ```
 
 ---

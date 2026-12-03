@@ -469,13 +469,13 @@ export function FavoritesPage({
           搜索、筛选、打开和导出你的学习资料。
         </p>
         <div className="flex items-center gap-2 mt-3">
-          <button type="button" onClick={() => setViewMode('videos')} className="text-sm px-3 py-1.5 rounded-full font-medium" style={{ background: viewMode === 'videos' ? 'var(--primary)' : 'var(--surface)', color: viewMode === 'videos' ? 'var(--on-primary)' : 'var(--steel)', border: '1px solid var(--hairline)' }}>视频</button>
-          <button type="button" onClick={() => setViewMode('themes')} className="text-sm px-3 py-1.5 rounded-full font-medium" style={{ background: viewMode === 'themes' ? 'var(--primary)' : 'var(--surface)', color: viewMode === 'themes' ? 'var(--on-primary)' : 'var(--steel)', border: '1px solid var(--hairline)' }}>主题</button>
+          <button type="button" onClick={() => setViewMode('videos')} className="text-sm px-3 py-1.5 rounded-full font-medium transition-all" style={{ background: viewMode === 'videos' ? 'var(--grad-primary)' : 'var(--surface)', color: viewMode === 'videos' ? 'var(--on-primary)' : 'var(--steel)', border: viewMode === 'videos' ? '1px solid transparent' : '1px solid var(--hairline)', boxShadow: viewMode === 'videos' ? 'var(--shadow-glow)' : 'none' }}>视频</button>
+          <button type="button" onClick={() => setViewMode('themes')} className="text-sm px-3 py-1.5 rounded-full font-medium transition-all" style={{ background: viewMode === 'themes' ? 'var(--grad-primary)' : 'var(--surface)', color: viewMode === 'themes' ? 'var(--on-primary)' : 'var(--steel)', border: viewMode === 'themes' ? '1px solid transparent' : '1px solid var(--hairline)', boxShadow: viewMode === 'themes' ? 'var(--shadow-glow)' : 'none' }}>主题</button>
         </div>
       </div>
 
       {viewMode === 'themes' ? (
-        <div className="max-w-5xl">
+        <div key="themes" className="max-w-5xl page-enter">
           <div className="flex items-center gap-2 mb-3">
             <button type="button" onClick={handleCreateTheme} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium" style={{ background: 'var(--primary)', color: 'var(--on-primary)' }}>
               <Layers className="w-3.5 h-3.5" /> 新建主题
@@ -489,9 +489,9 @@ export function FavoritesPage({
               <p className="text-sm text-center leading-relaxed" style={{ color: 'var(--stone)' }}>还没有主题。点「新建主题」创建，或在视频视图点「归类」让 AI 自动分组。</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 card-stagger">
               {themes.map((th) => (
-                <button key={th.id} type="button" onClick={() => setOpenThemeId(th.id)} className="rounded-lg p-4 flex flex-col gap-2 text-left" style={cardStyle}>
+                <button key={th.id} type="button" onClick={() => setOpenThemeId(th.id)} className="rounded-lg p-4 flex flex-col gap-2 text-left card-hover" style={cardStyle}>
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 shrink-0" style={{ color: 'var(--brand-green)' }} />
                     <span className="text-sm font-bold truncate" style={{ color: 'var(--ink)' }}>{th.name}</span>
@@ -696,11 +696,11 @@ export function FavoritesPage({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 card-stagger">
             {items.map((item) => (
               <article
                 key={item.id}
-                className="rounded-lg p-4 flex flex-col gap-3 relative"
+                className="rounded-lg p-4 flex flex-col gap-3 relative group card-hover"
                 style={cardStyle}
               >
                 <button
@@ -720,12 +720,13 @@ export function FavoritesPage({
                       alt=""
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover"
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
                       }}
                     />
                   ) : null}
+                  <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" style={{ background: 'linear-gradient(180deg, transparent 45%, rgba(6, 78, 59, 0.4))' }} />
                 </div>
                 <h3
                   className="text-sm font-bold leading-snug line-clamp-2"

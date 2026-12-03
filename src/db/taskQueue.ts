@@ -374,8 +374,8 @@ export function getSummaryTask(
 /** Get whisper config with admin fallback */
 function getWhisperConfig(db: Database.Database, userEmail: string, body: any, config: any) {
   let whisperApiKey = String(body.whisper_api_key || config.whisper_api_key || "").trim();
-  let whisperBaseUrl = String(body.whisper_base_url || config.whisper_base_url || "https://api.siliconflow.cn/v1").trim();
-  let whisperModel = String(body.whisper_model || config.whisper_model || "TeleAI/TeleSpeechASR").trim();
+  let whisperBaseUrl = String(body.whisper_base_url || config.whisper_base_url || "https://dashscope.aliyuncs.com/api/v1").trim();
+  let whisperModel = String(body.whisper_model || config.whisper_model || "qwen-audio-3.1-asr-flash-filetrans").trim();
 
   if (!whisperApiKey && ADMIN_EMAIL && userEmail !== ADMIN_EMAIL) {
     const adminRow = db
@@ -399,8 +399,8 @@ function getWhisperConfig(db: Database.Database, userEmail: string, body: any, c
     const envKey = String(process.env.WHISPER_API_KEY || "").replace(/[\r\n\s]+/g, "").trim();
     if (envKey) {
       whisperApiKey = envKey;
-      whisperBaseUrl = String(process.env.WHISPER_BASE_URL || "https://api.siliconflow.cn/v1").trim();
-      whisperModel = String(process.env.WHISPER_MODEL || "TeleAI/TeleSpeechASR").trim();
+      whisperBaseUrl = String(process.env.WHISPER_BASE_URL || "https://dashscope.aliyuncs.com/api/v1").trim();
+      whisperModel = String(process.env.WHISPER_MODEL || "qwen-audio-3.1-asr-flash-filetrans").trim();
     }
   }
 

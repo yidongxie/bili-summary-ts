@@ -23,6 +23,7 @@ export interface PublicConfig {
 export interface FullConfig {
   api_key: string;
   whisper_api_key: string;
+  embedding_api_key: string;
   yt_dlp_cookies: string;
   whisper_base_url: string;
   whisper_model: string;
@@ -43,8 +44,8 @@ export function getPublicConfig(db: Database.Database, userId: number): PublicCo
       default_category: "待整理",
       deepseek_base_url: "https://api.deepseek.com/v1",
       deepseek_model: "deepseek-v4-flash",
-      whisper_base_url: "https://api.siliconflow.cn/v1",
-      whisper_model: "TeleAI/TeleSpeechASR",
+      whisper_base_url: "https://dashscope.aliyuncs.com/api/v1",
+      whisper_model: "qwen-audio-3.1-asr-flash-filetrans",
       embedding_model: "BAAI/bge-m3",
       vision_model: "",
       obsidian_folder: "BiliStudy",
@@ -59,8 +60,8 @@ export function getPublicConfig(db: Database.Database, userId: number): PublicCo
     default_category: row.default_category || "待整理",
     deepseek_base_url: row.deepseek_base_url || "https://api.deepseek.com/v1",
     deepseek_model: row.deepseek_model || "deepseek-v4-flash",
-    whisper_base_url: row.whisper_base_url || "https://api.siliconflow.cn/v1",
-    whisper_model: row.whisper_model || "TeleAI/TeleSpeechASR",
+    whisper_base_url: row.whisper_base_url || "https://dashscope.aliyuncs.com/api/v1",
+    whisper_model: row.whisper_model || "qwen-audio-3.1-asr-flash-filetrans",
     embedding_model: row.embedding_model || "BAAI/bge-m3",
     vision_model: row.vision_model || "",
     obsidian_folder: row.obsidian_folder || "BiliStudy",
@@ -78,9 +79,10 @@ export function getDecryptedConfig(db: Database.Database, userId: number): FullC
     return {
       api_key: "",
       whisper_api_key: "",
+      embedding_api_key: "",
       yt_dlp_cookies: "",
-      whisper_base_url: "https://api.siliconflow.cn/v1",
-      whisper_model: "TeleAI/TeleSpeechASR",
+      whisper_base_url: "https://dashscope.aliyuncs.com/api/v1",
+      whisper_model: "qwen-audio-3.1-asr-flash-filetrans",
       embedding_model: "BAAI/bge-m3",
       vision_model: "",
       deepseek_base_url: "https://api.deepseek.com/v1",
@@ -94,9 +96,10 @@ export function getDecryptedConfig(db: Database.Database, userId: number): FullC
   return {
     api_key: decrypt(row.api_key_enc),
     whisper_api_key: decrypt(row.whisper_api_key_enc),
+    embedding_api_key: decrypt(row.embedding_api_key_enc),
     yt_dlp_cookies: decrypt(row.yt_dlp_cookies_enc),
-    whisper_base_url: row.whisper_base_url || "https://api.siliconflow.cn/v1",
-    whisper_model: row.whisper_model || "TeleAI/TeleSpeechASR",
+    whisper_base_url: row.whisper_base_url || "https://dashscope.aliyuncs.com/api/v1",
+    whisper_model: row.whisper_model || "qwen-audio-3.1-asr-flash-filetrans",
     embedding_model: row.embedding_model || "BAAI/bge-m3",
     vision_model: row.vision_model || "",
     deepseek_base_url: row.deepseek_base_url || "https://api.deepseek.com/v1",

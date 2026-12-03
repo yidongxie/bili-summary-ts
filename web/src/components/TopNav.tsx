@@ -59,7 +59,10 @@ export const TopNav = React.memo(function TopNav({ onNewSummary, onOpenSearch, u
         title={theme === 'light' ? '切换暗色模式' : '切换亮色模式'}
         aria-label="切换主题"
       >
-        {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+        <span className="theme-icon-stack" aria-hidden="true">
+          <Sun className="w-3.5 h-3.5" data-icon="sun" />
+          <Moon className="w-3.5 h-3.5" data-icon="moon" />
+        </span>
       </button>
 
       {user ? (

@@ -94,10 +94,10 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
             {isActive && (
               <span
                 className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full"
-                style={{ background: 'linear-gradient(180deg, #34d399, #0d9488)' }}
+                style={{ background: 'linear-gradient(180deg, var(--brand-green), var(--brand-annotate))' }}
               />
             )}
-            <Icon className="w-4 h-4 shrink-0" style={{ color: isActive ? '#34d399' : 'var(--side-muted)' }} />
+            <Icon className="w-4 h-4 shrink-0" style={{ color: isActive ? 'var(--side-accent)' : 'var(--side-muted)' }} />
             <span className="min-w-0">
               <span className="block text-sm font-medium leading-tight" style={{ color: isActive ? 'var(--side-ink)' : 'var(--side-muted)' }}>{item.label}</span>
               {item.sub && <span className="block text-[11px] font-mono leading-tight" style={{ color: 'var(--side-faint)' }}>{item.sub}</span>}
@@ -159,7 +159,7 @@ export const Sidebar = React.memo(function Sidebar({ active, onChange, user, onU
           className="side-user-btn flex items-center gap-3 rounded-md px-3 py-2 text-left w-full"
           title={user ? user.display_name || user.email : '登录'}
         >
-          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--side-active)', border: '1px solid var(--side-border)', color: '#a7f3d0' }}>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--side-active)', border: '1px solid var(--side-border)', color: 'var(--side-avatar-ink)' }}>
             {user ? <span className="text-xs font-semibold">{(user.display_name || user.email).slice(0, 1).toUpperCase()}</span> : <User className="w-4 h-4" />}
           </div>
           <div className="min-w-0">

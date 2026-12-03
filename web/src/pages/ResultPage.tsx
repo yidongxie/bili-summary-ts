@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  List,
   Loader2,
   RefreshCw,
   Save,
@@ -98,7 +99,6 @@ const mutedBg = 'var(--surface)';
 const border = 'var(--hairline)';
 const fg = 'var(--ink)';
 const muted = 'var(--steel)';
-const primary = 'var(--primary)';
 
 const darkCardStyle: CSSProperties = {
   background: cardBg,
@@ -162,6 +162,46 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
   const streamTimersRef = useRef<{ rewrite: ReturnType<typeof setInterval> | null; translation: ReturnType<typeof setInterval> | null }>({ rewrite: null, translation: null });
   const rewriteSeqRef = useRef(0);
   const translateSeqRef = useRef(0);
+
+  // Reading progress + sticky offsets. The page scrolls inside App's content
+  // column, so find that ancestor and track its scrollTop.
+  const mainRef = useRef<HTMLElement | null>(null);
+  const [readPct, setReadPct] = useState(0);
+  const [navH, setNavH] = useState(58);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    let sc: HTMLElement | null = main.parentElement;
+    while (sc) {
+      const oy = getComputedStyle(sc).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && sc.scrollHeight > sc.clientHeight) break;
+      sc = sc.parentElement;
+    }
+    const target: HTMLElement | Document = sc || document.documentElement;
+    const measureNav = () => {
+      const nav = document.querySelector('nav.sticky') as HTMLElement | null;
+      if (nav) setNavH(nav.offsetHeight);
+    };
+    measureNav();
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const el = target as HTMLElement;
+        const max = el.scrollHeight - el.clientHeight;
+        setReadPct(max > 0 ? Math.min(100, (el.scrollTop / max) * 100) : 0);
+      });
+    };
+    onScroll();
+    target.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', measureNav);
+    return () => {
+      target.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', measureNav);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [phase, activeTab]);
 
   // Seek the player once when the user arrives via a citation (initialSeek).
   useEffect(() => {
@@ -521,7 +561,10 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
   if (!result || !meta || (!result.summary && !result.transcript && !subtitles.length)) return <NoDataState onBack={onBack} link={meta?.link} />;
 
   return (
-    <main className="min-h-full overflow-y-auto px-4 sm:px-6 py-5" style={{ background: pageBg, color: fg }}>
+    <main ref={mainRef} className="min-h-full px-4 sm:px-6 py-5" style={{ background: pageBg, color: fg }}>
+      <div className="sticky z-20 h-[3px] rounded-full overflow-hidden mb-4" style={{ top: navH + 4, background: 'var(--hairline-soft)' }} aria-hidden="true">
+        <div className="h-full rounded-full" style={{ width: `${readPct}%`, background: 'var(--grad-hero)', transition: 'width 120ms linear' }} />
+      </div>
       <div className="mx-auto max-w-7xl space-y-5">
         <div className="flex items-center gap-3 rounded-lg px-4 py-3 " style={darkCardStyle}>
           <DarkButton onClick={onBack}><ArrowLeft className="w-4 h-4" />返回</DarkButton>
@@ -639,10 +682,14 @@ export function ResultPage({ url, mode, config, initialResult, initialSaved, ini
           </aside>
 
           <section className="lg:col-span-3 space-y-4">
-            <TabBar active={activeTab} onChange={setActiveTab} />
+            <div className="sticky z-20" style={{ top: navH + 10 }}>
+              <TabBar active={activeTab} onChange={setActiveTab} />
+            </div>
             {activeTab === 'summary' && <SummaryTab notes={notes} copied={copiedNotes} setCopied={setCopiedNotes} rewritePlatform={rewritePlatform} setRewritePlatform={setRewritePlatform} rewriteText={rewriteText} onRewrite={handleRewrite} />}
             {activeTab === 'subtitles' && <SubtitlesTab segments={subtitles} duration={meta?.duration || 0} language={language} setLanguage={setLanguage} translating={translating} translation={translation} seek={seekVideo} currentTime={videoCurrentTime} onTranslate={handleTranslate} />}
             {activeTab === 'article' && <ArticleTab article={article} generating={generatingArticle} onGenerate={handleGenerateArticle} />}
+            {activeTab === 'summary' && <ReadingToc markdown={notes} containerId="reading-summary" />}
+            {activeTab === 'article' && article && <ReadingToc markdown={article} containerId="reading-article" />}
           </section>
         </div>
       </div>
@@ -674,14 +721,14 @@ function LoadingState({ progress, onBack }: { progress: string; onBack: () => vo
   return (
     <main className="min-h-full flex items-center justify-center p-6" style={{ background: pageBg, color: fg }}>
       <div className="w-full max-w-md rounded-lg p-8 text-center" style={darkCardStyle}>
-        <Sparkles className="w-10 h-10 mx-auto mb-4" style={{ color: 'var(--brand-green)' }} />
+        <Sparkles className="w-10 h-10 mx-auto mb-4 breathe" style={{ color: 'var(--brand-green)' }} />
         <h2 className="text-lg font-semibold">正在处理您的视频</h2>
         <p className="mt-2 text-sm" style={{ color: muted }}>{progress}</p>
         <div className="mt-6 mb-1">
           {/* HeroUI-style progress bar */}
           <div className="w-full rounded-full overflow-hidden" style={{ height: 10, background: 'var(--surface)', border: '1px solid var(--hairline)' }}>
             <div
-              className="h-full rounded-full transition-all duration-700 ease-out"
+              className="h-full rounded-full transition-all duration-700 ease-out progress-sheen"
               style={{
                 width: `${stepPercent(current)}%`,
                 background: `linear-gradient(90deg,${colors[Math.max(0, current)]},${colors[Math.min(totalSteps - 1, current + 1)]})`,
@@ -706,9 +753,9 @@ function LoadingState({ progress, onBack }: { progress: string; onBack: () => vo
               }}
             >
               {isDone(i, current) ? (
-                <Check className="w-4 h-4" style={{ color: 'var(--brand-green)' }} />
+                <Check className="w-4 h-4 pop-in" style={{ color: 'var(--brand-green)' }} />
               ) : isActive(i, current) ? (
-                <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--ink)' }} />
+                <span className="breathe flex"><Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--ink)' }} /></span>
               ) : (
                 <Circle className="w-4 h-4 opacity-40" />
               )}
@@ -734,7 +781,85 @@ function TabBar({ active, onChange }: { active: TabKey; onChange: (t: TabKey) =>
   const tabs = [
     ['summary', FileText, '总结'], ['subtitles', Subtitles, '字幕'], ['article', FileText, '文章'],
   ] as const;
-  return <div className="grid grid-cols-3 rounded-lg p-1" style={darkSubtleStyle}>{tabs.map(([key, Icon, label]) => <button key={key} onClick={() => onChange(key)} className="flex items-center justify-center gap-1.5 rounded-full px-2 py-2 text-sm" style={{ background: active === key ? `${primary}2e` : 'transparent', color: active === key ? 'var(--ink)' : muted }}><Icon className="w-4 h-4" /><span className="hidden sm:inline">{label}</span></button>)}</div>;
+  return <div className="grid grid-cols-3 rounded-lg p-1" style={{ ...darkSubtleStyle, boxShadow: 'var(--shadow-sm)' }}>{tabs.map(([key, Icon, label]) => <button key={key} onClick={() => onChange(key)} className="flex items-center justify-center gap-1.5 rounded-full px-2 py-2 text-sm transition-all duration-300" style={{ background: active === key ? 'var(--grad-primary)' : 'transparent', color: active === key ? 'var(--on-primary)' : muted, fontWeight: active === key ? 600 : 400, boxShadow: active === key ? 'var(--shadow-glow)' : 'none' }}><Icon className="w-4 h-4" /><span className="hidden sm:inline">{label}</span></button>)}</div>;
+}
+
+function ReadingToc({ markdown, containerId }: { markdown: string; containerId: string }) {
+  const headings = useMemo(() => {
+    const out: { level: number; text: string }[] = [];
+    const re = /^(#{1,3})\s+(.+)$/gm;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(markdown))) out.push({ level: m[1].length, text: m[2].replace(/[*_`#]/g, '').trim() });
+    return out;
+  }, [markdown]);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const c = document.getElementById(containerId);
+    if (!c) return;
+    c.querySelectorAll('h1, h2, h3').forEach((el, i) => { el.id = `${containerId}-h-${i}`; });
+  }, [markdown, containerId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  useEffect(() => {
+    const c = document.getElementById(containerId);
+    if (!c) return;
+    let sc: HTMLElement | null = c.parentElement;
+    while (sc) {
+      const oy = getComputedStyle(sc).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && sc.scrollHeight > sc.clientHeight) break;
+      sc = sc.parentElement;
+    }
+    const target = sc || document.documentElement;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        let idx = 0;
+        c.querySelectorAll('h1, h2, h3').forEach((el, i) => { if (el.getBoundingClientRect().top <= 150) idx = i; });
+        setActive(idx);
+      });
+    };
+    onScroll();
+    target.addEventListener('scroll', onScroll, { passive: true });
+    return () => { target.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, [markdown, containerId]);
+
+  if (headings.length < 3) return null;
+  return (
+    <div ref={rootRef} className="fixed right-4 sm:right-6 bottom-24 md:bottom-6 z-40">
+      {open && (
+        <div className="absolute bottom-full right-0 mb-2 w-64 max-h-[46vh] overflow-y-auto rounded-lg p-2 dialog-card" style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline)', boxShadow: 'var(--shadow-md)' }}>
+          <div className="px-2 py-1 text-xs font-semibold" style={{ color: 'var(--stone)' }}>本页目录</div>
+          {headings.map((h, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => { document.getElementById(`${containerId}-h-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setOpen(false); }}
+              className="block w-full text-left text-xs px-2 py-1.5 rounded-md truncate transition-colors"
+              style={{ paddingLeft: 8 + (h.level - 1) * 12, color: i === active ? 'var(--brand-green-deep)' : 'var(--steel)', background: i === active ? 'var(--side-active)' : 'transparent', fontWeight: i === active ? 600 : 400 }}
+            >
+              {h.text}
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition-transform hover:-translate-y-0.5" style={{ background: 'var(--surface-elevated)', color: 'var(--ink)', border: '1px solid var(--hairline)', boxShadow: 'var(--shadow-md)' }}>
+        <List className="w-3.5 h-3.5" style={{ color: 'var(--brand-green)' }} /> 目录
+      </button>
+    </div>
+  );
 }
 
 function Panel({ title, children }: { title: string; children: ReactNode }) { return <div className="rounded-lg p-5" style={darkCardStyle}><h3 className="mb-4 text-base font-semibold">{title}</h3>{children}</div>; }
@@ -744,7 +869,7 @@ const SummaryTab = memo(function SummaryTab({ notes, copied, setCopied, rewriteP
   // when the summary text itself changes.
   const html = useMemo(() => markdownToHtml(notes), [notes]);
   async function copyNotes() { await copyText(notes); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-  return <div className="space-y-6"><div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} /><div className="mt-4 flex flex-wrap items-center gap-2"><DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton><DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><div className="ml-auto flex gap-2"><select value={rewritePlatform} onChange={(e) => setRewritePlatform(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--surface-elevated)', color: fg, border: `1px solid ${border}` }}><option>公众号</option><option>小红书</option><option>微博</option><option>博客</option></select><DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton></div></div>{rewriteText && <div className="mt-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{rewriteText}</div>}</div>;
+  return <div className="space-y-6"><div id="reading-summary" className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} /><div className="mt-4 flex flex-wrap items-center gap-2"><DarkButton onClick={copyNotes}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? '已复制' : '复制笔记'}</DarkButton><DarkButton onClick={() => downloadText('summary.md', notes, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton><div className="ml-auto flex gap-2"><select value={rewritePlatform} onChange={(e) => setRewritePlatform(e.target.value)} className="rounded-lg px-2 py-2 text-sm" style={{ background: 'var(--surface-elevated)', color: fg, border: `1px solid ${border}` }}><option>公众号</option><option>小红书</option><option>微博</option><option>博客</option></select><DarkButton variant="primary" onClick={onRewrite}>改写</DarkButton></div></div>{rewriteText && <div className="mt-4 rounded-lg p-4 text-sm whitespace-pre-wrap" style={darkSubtleStyle}>{rewriteText}</div>}</div>;
 });
 
 const ArticleTab = memo(function ArticleTab({ article, generating, onGenerate }: { article: string; generating: boolean; onGenerate: () => void }) {
@@ -760,7 +885,7 @@ const ArticleTab = memo(function ArticleTab({ article, generating, onGenerate }:
         {article && <DarkButton onClick={() => downloadText('article.md', article, 'text/markdown;charset=utf-8')}><Download className="w-4 h-4" />导出 Markdown</DarkButton>}
       </div>
       {article ? (
-        <div className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} />
+        <div id="reading-article" className="summary rounded-lg p-4 text-sm" style={{ background: 'var(--surface)' }} dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
         <div className="text-sm py-8 text-center" style={{ color: 'var(--steel)' }}>点击「生成文章」，把视频字幕改写成一篇通顺的文章。</div>
       )}

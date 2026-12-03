@@ -8,6 +8,14 @@ import http from 'http';
 import { URL } from 'url';
 import { spawn } from 'child_process';
 import { isSafeUpstreamUrl, isSafePublicHttpUrl, assertSafePublicUrl } from '../common/urlSafety';
+import {
+  isAliyunAsr,
+  isAliyunFileTransModel,
+  getPublicBaseUrl,
+  transcribeAliyunFile,
+  transcribeQwenFlashFile,
+  QWEN_ASR_MAX_SECONDS,
+} from './aliyunAsr';
 import { BILI_BANNED_HINT, getBiliCookieHeader, isBiliBanned, refreshBiliFingerprint } from '../bilibili/cookies';
 // Resolve a working ffmpeg binary path. Order of preference:
 //   1. FFMPEG_PATH env var (set by the deploy script to a static binary)
@@ -53,13 +61,17 @@ const BILI_HEADERS_FOR_MEDIA: Record<string, string> = {
 
 const MAX_AUDIO_DOWNLOAD_BYTES = parseInt(process.env.MAX_AUDIO_DOWNLOAD_BYTES || String(200 * 1024 * 1024), 10);
 const MAX_TRANSCRIBE_UPLOAD_BYTES = parseInt(process.env.MAX_TRANSCRIBE_UPLOAD_BYTES || String(50 * 1024 * 1024), 10);
-// Long audio is split into chunks of this many seconds and transcribed separately,
-// then merged back with correct time offsets (ASR providers often cap single-request length).
-const MAX_TRANSCRIBE_DURATION_SECONDS = parseInt(process.env.MAX_TRANSCRIBE_DURATION_SECONDS || "1800", 10);
-// Number of audio chunks transcribed in parallel. Long audio is split into
-// ~30-min chunks; transcribing them concurrently (instead of one-by-one) is the
-// single biggest speedup for 1h+ videos/podcasts.
-const MAX_CONCURRENT_TRANSCRIBE = Math.max(1, parseInt(process.env.MAX_CONCURRENT_TRANSCRIBE || "3", 10));
+// Audio longer than this is split into chunks of this many seconds and the
+// chunks are transcribed in parallel, then merged with correct time offsets.
+// Kept small (5 min) so even a typical 10-20 min video is split into several
+// concurrent requests instead of one long sequential upload — the single
+// biggest speedup for cloud ASR (SiliconFlow etc.), where per-request network
+// + queue latency dominates. Override via env if your provider caps length.
+const MAX_TRANSCRIBE_DURATION_SECONDS = parseInt(process.env.MAX_TRANSCRIBE_DURATION_SECONDS || "300", 10);
+// Number of audio chunks transcribed in parallel. With 5-min chunks a 20-min
+// video becomes 4 concurrent requests (~4x faster than one sequential call).
+// Bounded to stay under provider RPM limits; 429/5xx are retried with backoff.
+const MAX_CONCURRENT_TRANSCRIBE = Math.max(1, parseInt(process.env.MAX_CONCURRENT_TRANSCRIBE || "4", 10));
 // Hard cap so a hung ffmpeg cannot occupy a task slot forever.
 const FFMPEG_TIMEOUT_MS = Math.max(60000, parseInt(process.env.FFMPEG_TIMEOUT_MS || String(10 * 60 * 1000), 10));
 
@@ -239,7 +251,19 @@ async function splitAudio(input: string, outDir: string, chunkSeconds: number): 
   const pattern = path.join(outDir, 'chunk_%03d.mp3');
   await runFfmpeg(['-y', '-i', input, '-f', 'segment', '-segment_time', String(chunkSeconds), '-reset_timestamps', '1', '-c', 'copy', pattern]);
   const files = fs.readdirSync(outDir).filter((f) => /^chunk_\d+\.mp3$/.test(f)).sort();
-  return files.map((f, i) => ({ file: path.join(outDir, f), start: i * chunkSeconds }));
+  // Accumulate each chunk's REAL duration for its start offset. The segment
+  // muxer cuts on frame boundaries, so chunks are ~chunkSeconds ± one frame;
+  // using i*chunkSeconds would drift across many small chunks. Probing the
+  // header is cheap and keeps merged timestamps accurate.
+  const out: Array<{ file: string; start: number }> = [];
+  let start = 0;
+  for (const f of files) {
+    const file = path.join(outDir, f);
+    out.push({ file, start });
+    const d = await getAudioDuration(file);
+    start += d > 0 ? d : chunkSeconds;
+  }
+  return out;
 }
 
 interface WordTimestamp { word: string; start: number; end: number; }
@@ -362,17 +386,60 @@ function postMultipartRaw(
 }
 
 /**
+ * Whether an endpoint can return word/segment timestamps. SiliconFlow's hosted
+ * ASR (SenseVoiceSmall / TeleSpeechASR) returns plain text only — asking it for
+ * `timestamp_granularities[]` just re-runs the whole transcription for nothing,
+ * doubling latency. Self-hosted FunASR and OpenAI do support timestamps.
+ */
+export function providerSupportsWordTimestamps(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    if (host.includes('siliconflow') || host.includes('silicon-flow')) return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+/** Transcribe errors worth retrying: rate limits, transient 5xx, network blips. */
+export function isRetryableTranscribeError(message: string): boolean {
+  return /HTTP (429|500|502|503|504)|timeout|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|network|fetch failed/i.test(message);
+}
+
+/** Retry a transcription call on transient failures with exponential backoff. */
+export async function withTranscribeRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+  let lastErr: any;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (e: any) {
+      lastErr = e;
+      const msg = String(e?.message || '');
+      if (i === attempts - 1 || !isRetryableTranscribeError(msg)) throw e;
+      const backoff = 1000 * Math.pow(2, i); // 1s, 2s
+      await new Promise((r) => setTimeout(r, backoff));
+    }
+  }
+  throw lastErr;
+}
+
+/**
  * Transcribe, preferring the fast path (verbose_json alone, which most
  * endpoints answer with segment timestamps directly) and only paying for
- * word-level alignment when no segments come back.
+ * word-level alignment when the provider actually supports it and no segments
+ * came back. SiliconFlow's hosted API never returns timestamps, so we skip the
+ * redundant second pass entirely.
  */
-async function postMultipartTranscribe(
+export async function postMultipartTranscribe(
   filePath: string,
   config: WhisperConfig,
 ): Promise<{ text: string; segments?: TranscribedSegment[] }> {
   // Fast path: plain verbose_json usually yields segment timestamps directly.
   const plain = await postMultipartRaw(filePath, config, false);
   if (plain.segments?.length) return plain;
+  // Providers that only return text (e.g. SiliconFlow hosted) gain nothing from
+  // a second word-timestamp pass — keep the text-only result and save the time.
+  if (!providerSupportsWordTimestamps(config.baseUrl)) return plain;
   // Slow path: no segments — ask for word-level timestamps and group them.
   try {
     return await postMultipartRaw(filePath, config, true);
@@ -399,6 +466,49 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T,
 }
 
 /**
+ * Alibaba DashScope transcription. The async file-transcription family
+ * (Paraformer / qwen-audio-3.1-asr-flash-filetrans / *-filetrans) handles the
+ * whole file in one task with native timestamps when a public origin is
+ * available. Otherwise Qwen3-ASR-Flash runs on ≤5min base64 chunks in parallel —
+ * no public URL needed, so it also works in local dev (text-only, like
+ * SiliconFlow was). Filetrans models are async-only, so the fallback forces
+ * qwen3-asr-flash rather than sending the filetrans name to chat/completions.
+ */
+async function transcribeAliyunSmart(
+  filePath: string,
+  config: WhisperConfig,
+  duration: number,
+): Promise<{ text: string; segments?: TranscribedSegment[] }> {
+  const publicBase = getPublicBaseUrl();
+  const wantsFileTrans = isAliyunFileTransModel(config.model);
+
+  if (wantsFileTrans && publicBase) {
+    // The async family accepts long audio (≤2GB / ≤12h) in a single task — no
+    // chunking, and the 50MB OpenAI upload cap does not apply.
+    return withTranscribeRetry(() => transcribeAliyunFile(filePath, config, publicBase));
+  }
+  if (wantsFileTrans && !publicBase) {
+    console.warn('[transcribe] 阿里云录音文件转写（Paraformer / *-filetrans）需要公网音频地址（PUBLIC_BASE_URL / BASE_URL 未配置为公网域名），自动回退到 Qwen3-ASR-Flash base64（无时间戳）');
+  }
+
+  const chunkSeconds = Math.min(MAX_TRANSCRIBE_DURATION_SECONDS, QWEN_ASR_MAX_SECONDS);
+  if (duration <= chunkSeconds) {
+    assertUploadSize(filePath);
+    return withTranscribeRetry(() => transcribeQwenFlashFile(filePath, config));
+  }
+
+  const chunksDir = path.join(path.dirname(filePath), 'chunks');
+  fs.mkdirSync(chunksDir, { recursive: true });
+  const chunks = await splitAudio(filePath, chunksDir, chunkSeconds);
+  const results = await mapWithConcurrency(chunks, MAX_CONCURRENT_TRANSCRIBE, async (chunk) => {
+    assertUploadSize(chunk.file);
+    return await withTranscribeRetry(() => transcribeQwenFlashFile(chunk.file, config));
+  });
+  try { fs.rmSync(chunksDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  return { text: results.map((r) => r.text).join('\n'), segments: [] };
+}
+
+/**
  * Transcribe a 16k-mono mp3, splitting long audio into chunks and merging the
  * results with correct time offsets so 1-3h podcasts work even when the ASR
  * provider caps single-request length. Chunks are transcribed in parallel.
@@ -408,9 +518,12 @@ async function transcribeFileSmart(
   config: WhisperConfig,
 ): Promise<{ text: string; segments?: TranscribedSegment[] }> {
   const duration = await getAudioDuration(filePath);
+  if (isAliyunAsr(config.baseUrl)) {
+    return transcribeAliyunSmart(filePath, config, duration);
+  }
   if (duration <= MAX_TRANSCRIBE_DURATION_SECONDS) {
     assertUploadSize(filePath);
-    return postMultipartTranscribe(filePath, config);
+    return withTranscribeRetry(() => postMultipartTranscribe(filePath, config));
   }
 
   const chunksDir = path.join(path.dirname(filePath), 'chunks');
@@ -419,7 +532,7 @@ async function transcribeFileSmart(
 
   const results = await mapWithConcurrency(chunks, MAX_CONCURRENT_TRANSCRIBE, async (chunk) => {
     assertUploadSize(chunk.file);
-    return { chunk, r: await postMultipartTranscribe(chunk.file, config) };
+    return { chunk, r: await withTranscribeRetry(() => postMultipartTranscribe(chunk.file, config)) };
   });
 
   const segments: TranscribedSegment[] = [];

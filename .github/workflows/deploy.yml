@@ -284,7 +284,7 @@ jobs:
             # pass ADMIN_EMAIL + DEEPSEEK_API_KEY so admin bootstrap / key sync runs.
             source "$REPO_DIR/.env" || true
             echo "migrate env: ENCRYPTION_KEY=$([ -n "$ENCRYPTION_KEY" ] && echo present || echo MISSING) ADMIN_EMAIL=$([ -n "$ADMIN_EMAIL" ] && echo present || echo MISSING)"
-            ADMIN_EMAIL="${{ secrets.ADMIN_EMAIL }}" ADMIN_PASSWORD="${{ secrets.ADMIN_PASSWORD }}" DEEPSEEK_API_KEY="${{ secrets.DEEPSEEK_API_KEY }}" WHISPER_API_KEY="${{ secrets.WHISPER_API_KEY }}" node "$PROJ_DIR/deploy-migrate.js"
+            ADMIN_EMAIL="${{ secrets.ADMIN_EMAIL }}" ADMIN_PASSWORD="${{ secrets.ADMIN_PASSWORD }}" DEEPSEEK_API_KEY="${{ secrets.DEEPSEEK_API_KEY }}" WHISPER_API_KEY="${{ secrets.WHISPER_API_KEY }}" WHISPER_BASE_URL="${WHISPER_BASE_URL:-https://llm-5ha4d1ov5mu6fazw.cn-beijing.maas.aliyuncs.com/api/v1}" WHISPER_MODEL="${WHISPER_MODEL:-qwen-audio-3.1-asr-flash-filetrans}" node "$PROJ_DIR/deploy-migrate.js"
 
             echo "=== STEP: pm2 restart ==="
             # Start fresh (PM2 restart keeps old env, so delete + start)
@@ -292,7 +292,7 @@ jobs:
             cd "$PROJ_DIR"
             start_app() {
               pm2 delete bilistudy 2>/dev/null || true
-              PATH="/opt/bili-summary/bin:$PATH" ENCRYPTION_KEY=$ENCRYPTION_KEY SESSION_SECRET=$SESSION_SECRET NODE_ENV=${NODE_ENV:-production} BASE_URL=${BASE_URL:-https://xydong.site} ADMIN_EMAIL=${ADMIN_EMAIL:-} ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true} DEEPSEEK_API_KEY=${{ secrets.DEEPSEEK_API_KEY }} WHISPER_API_KEY=${{ secrets.WHISPER_API_KEY }} FFMPEG_PATH=$FFMPEG_BIN YT_DLP_PATH=$YT_DLP_BIN YT_DLP_COOKIES_FILE=${YT_DLP_COOKIES_FILE:-} YT_DLP_BROWSER_COOKIES=${YT_DLP_BROWSER_COOKIES:-} DOUYIN_DOWNLOADER_API=${DOUYIN_DOWNLOADER_API:-http://127.0.0.1:8765} DOUYIN_DOWNLOADER_OUTPUT_DIR=${DOUYIN_DOWNLOADER_OUTPUT_DIR:-/opt/bili-summary/douyin-downloader/Downloaded} WECHAT_APPID=${{ secrets.WECHAT_APPID }} WECHAT_APPSECRET=${{ secrets.WECHAT_APPSECRET }} pm2 start dist/index.js --name bilistudy --max-memory-restart 1G
+              PATH="/opt/bili-summary/bin:$PATH" ENCRYPTION_KEY=$ENCRYPTION_KEY SESSION_SECRET=$SESSION_SECRET NODE_ENV=${NODE_ENV:-production} BASE_URL=${BASE_URL:-https://xydong.site} ADMIN_EMAIL=${ADMIN_EMAIL:-} ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true} DEEPSEEK_API_KEY=${{ secrets.DEEPSEEK_API_KEY }} WHISPER_API_KEY=${{ secrets.WHISPER_API_KEY }} WHISPER_BASE_URL=${WHISPER_BASE_URL:-https://llm-5ha4d1ov5mu6fazw.cn-beijing.maas.aliyuncs.com/api/v1} WHISPER_MODEL=${WHISPER_MODEL:-qwen-audio-3.1-asr-flash-filetrans} PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-https://xydong.site} EMBEDDING_API_KEY=${{ secrets.EMBEDDING_API_KEY }} EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1} EMBEDDING_MODEL=${EMBEDDING_MODEL:-BAAI/bge-m3} FFMPEG_PATH=$FFMPEG_BIN YT_DLP_PATH=$YT_DLP_BIN YT_DLP_COOKIES_FILE=${YT_DLP_COOKIES_FILE:-} YT_DLP_BROWSER_COOKIES=${YT_DLP_BROWSER_COOKIES:-} DOUYIN_DOWNLOADER_API=${DOUYIN_DOWNLOADER_API:-http://127.0.0.1:8765} DOUYIN_DOWNLOADER_OUTPUT_DIR=${DOUYIN_DOWNLOADER_OUTPUT_DIR:-/opt/bili-summary/douyin-downloader/Downloaded} WECHAT_APPID=${{ secrets.WECHAT_APPID }} WECHAT_APPSECRET=${{ secrets.WECHAT_APPSECRET }} pm2 start dist/index.js --name bilistudy --max-memory-restart 1G
             }
             pm2 delete douyin-downloader 2>/dev/null || true
             if [ -x "/opt/bili-summary/tools/douyin-downloader/.venv/bin/python" ]; then

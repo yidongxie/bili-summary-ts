@@ -8,6 +8,7 @@ import Database from "better-sqlite3";
 import { postJson } from "../common/http";
 import { isSafeUpstreamUrl } from "../common/urlSafety";
 import { getDecryptedConfig } from "../db/configStore";
+import { isAliyunAsr } from "../whisper/aliyunAsr";
 import { VISION_SYSTEM_PROMPT, buildVisionUserPrompt } from "../llm/prompts";
 import type { LlmConfig } from "../llm/summarize";
 
@@ -23,7 +24,7 @@ export function getVisionConfig(db: Database.Database, userId: number): LlmConfi
   const config = getDecryptedConfig(db, userId);
   const model = (config.vision_model || "").trim();
   if (!model) return null;
-  if (config.whisper_api_key) {
+  if (config.whisper_api_key && !isAliyunAsr(config.whisper_base_url)) {
     return { apiKey: config.whisper_api_key, baseUrl: config.whisper_base_url || DEFAULT_BASE_URL, model };
   }
   if (ADMIN_EMAIL) {
@@ -32,11 +33,17 @@ export function getVisionConfig(db: Database.Database, userId: number): LlmConfi
       const admin = db.prepare("SELECT id FROM users WHERE email = ?").get(ADMIN_EMAIL) as { id?: number } | undefined;
       if (admin?.id) {
         const ac = getDecryptedConfig(db, admin.id);
-        if (ac.whisper_api_key && ac.vision_model) {
+        if (ac.whisper_api_key && ac.vision_model && !isAliyunAsr(ac.whisper_base_url)) {
           return { apiKey: ac.whisper_api_key, baseUrl: ac.whisper_base_url || DEFAULT_BASE_URL, model: ac.vision_model };
         }
       }
     }
+  }
+  // ASR moved to Alibaba DashScope: vision is a SiliconFlow multimodal model, so
+  // it uses the dedicated server-managed SiliconFlow credential instead.
+  const sfKey = String(process.env.EMBEDDING_API_KEY || "").replace(/[\r\n\s]+/g, "").trim();
+  if (sfKey) {
+    return { apiKey: sfKey, baseUrl: String(process.env.EMBEDDING_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, ""), model };
   }
   return null;
 }
