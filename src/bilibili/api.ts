@@ -3,6 +3,7 @@
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
+import { BILI_BANNED_HINT, getBiliCookieHeader, isBiliBanned, refreshBiliFingerprint } from './cookies';
 
 // ── Types ───────────────────────────────────────────────────────────
 
@@ -36,14 +37,14 @@ const BILI_HEADERS: Record<string, string> = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   Referer: 'https://www.bilibili.com',
+  Origin: 'https://www.bilibili.com',
   Accept: 'application/json, text/plain, */*',
   'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
 };
 
-function biliHeaders(sessdata?: string): Record<string, string> {
-  return sessdata && sessdata.trim()
-    ? { ...BILI_HEADERS, Cookie: `SESSDATA=${sessdata.trim()}` }
-    : BILI_HEADERS;
+async function biliHeaders(sessdata?: string): Promise<Record<string, string>> {
+  const cookie = await getBiliCookieHeader(sessdata);
+  return cookie ? { ...BILI_HEADERS, Cookie: cookie } : BILI_HEADERS;
 }
 
 // ── HTTP helper (zero-dependency) ──────────────────────────────────
@@ -125,8 +126,15 @@ interface BiliViewResponse {
 export async function fetchVideoInfo(videoId: string, sessdata?: string): Promise<VideoInfo> {
   const params = videoId.startsWith('BV') ? `bvid=${videoId}` : `aid=${videoId.slice(2)}`;
   const url = `https://api.bilibili.com/x/web-interface/view?${params}`;
-  const res = await requestJson<BiliViewResponse>(url, biliHeaders(sessdata));
-  if (res.code !== 0) throw new Error(`Bilibili API 错误: ${res.message}`);
+  let res = await requestJson<BiliViewResponse>(url, await biliHeaders(sessdata));
+  if (isBiliBanned(res.code, res.message)) {
+    // A stale/absent buvid fingerprint is the usual trigger; refresh and retry once.
+    await refreshBiliFingerprint();
+    res = await requestJson<BiliViewResponse>(url, await biliHeaders(sessdata));
+  }
+  if (res.code !== 0) {
+    throw new Error(isBiliBanned(res.code, res.message) ? BILI_BANNED_HINT : `Bilibili API 错误: ${res.message}`);
+  }
   const d = res.data;
   return {
     bvid: d.bvid,
@@ -149,11 +157,13 @@ interface PageListResponse {
 }
 
 export async function fetchPageList(bvid: string, sessdata?: string): Promise<{ cid: number; page: number; part: string; duration: number }[]> {
+  const url = `https://api.bilibili.com/x/player/pagelist?bvid=${bvid}`;
   try {
-    const res = await requestJson<PageListResponse>(
-      `https://api.bilibili.com/x/player/pagelist?bvid=${bvid}`,
-      biliHeaders(sessdata),
-    );
+    let res = await requestJson<PageListResponse>(url, await biliHeaders(sessdata));
+    if (isBiliBanned(res.code, res.message)) {
+      await refreshBiliFingerprint();
+      res = await requestJson<PageListResponse>(url, await biliHeaders(sessdata));
+    }
     if (res.code === 0 && Array.isArray(res.data) && res.data.length) {
       return res.data.map((p) => ({ cid: p.cid, page: p.page, part: p.part, duration: p.duration }));
     }

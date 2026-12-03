@@ -8,6 +8,7 @@ import http from 'http';
 import { URL } from 'url';
 import { spawn } from 'child_process';
 import { isSafeUpstreamUrl, isSafePublicHttpUrl, assertSafePublicUrl } from '../common/urlSafety';
+import { BILI_BANNED_HINT, getBiliCookieHeader, isBiliBanned, refreshBiliFingerprint } from '../bilibili/cookies';
 // Resolve a working ffmpeg binary path. Order of preference:
 //   1. FFMPEG_PATH env var (set by the deploy script to a static binary)
 //   2. @ffmpeg-installer/ffmpeg npm bundle (no postinstall network needed)
@@ -111,13 +112,21 @@ interface PlayUrlResponse {
 
 /** Get a direct audio (or fallback combined) stream URL from Bilibili. */
 async function getAudioStreamUrl(bvid: string, cid: number, sessdata?: string): Promise<string> {
-  const headers = sessdata && sessdata.trim()
-    ? { ...BILI_HEADERS_FOR_MEDIA, Cookie: `SESSDATA=${sessdata.trim()}` }
-    : { ...BILI_HEADERS_FOR_MEDIA };
-  // fnval=16 = request DASH; 4048 enables most formats
   const url = `https://api.bilibili.com/x/player/playurl?bvid=${bvid}&cid=${cid}&qn=64&fnval=4048&fnver=0&fourk=1`;
-  const res = await requestJson<PlayUrlResponse>(url, headers);
-  if (res.code !== 0) throw new Error(`playurl error: ${res.message}`);
+  const buildHeaders = async (): Promise<Record<string, string>> => {
+    const cookie = await getBiliCookieHeader(sessdata);
+    return cookie ? { ...BILI_HEADERS_FOR_MEDIA, Cookie: cookie } : { ...BILI_HEADERS_FOR_MEDIA };
+  };
+
+  // fnval=16 = request DASH; 4048 enables most formats
+  let res = await requestJson<PlayUrlResponse>(url, await buildHeaders());
+  if (isBiliBanned(res.code, res.message)) {
+    await refreshBiliFingerprint();
+    res = await requestJson<PlayUrlResponse>(url, await buildHeaders());
+  }
+  if (res.code !== 0) {
+    throw new Error(isBiliBanned(res.code, res.message) ? BILI_BANNED_HINT : `playurl error: ${res.message}`);
+  }
   const audio = res.data.dash?.audio;
   if (audio && audio.length) {
     // pick smallest bandwidth (cheapest, fastest) - quality irrelevant for ASR

@@ -13,6 +13,7 @@ import { assertSafePublicUrl } from "../common/urlSafety";
 import { getDecryptedConfig } from "../db/configStore";
 import { contentDisposition, slugify } from "./utils";
 import { fetchVideoInfo, extractVideoId, fetchPageList } from "../bilibili/api";
+import { BILI_BANNED_HINT, getBiliCookieHeader, isBiliBanned, refreshBiliFingerprint } from "../bilibili/cookies";
 import { isXiaoyuzhouUrl, extractEpisodeId, fetchEpisodeInfo, getDirectAudioUrl } from "../xiaoyuzhou/api";
 import { findYtDlpPath } from "../common/YtDlpExtractor";
 import { execFile } from "child_process";
@@ -81,6 +82,21 @@ interface PlayUrlResponse {
   };
 }
 
+async function biliMediaHeaders(sessdata: string): Promise<Record<string, string>> {
+  const cookie = await getBiliCookieHeader(sessdata);
+  return cookie ? { ...BILI_HEADERS, Cookie: cookie } : { ...BILI_HEADERS };
+}
+
+/** playurl + one automatic retry with a refreshed buvid fingerprint on -412. */
+async function fetchPlayUrl(url: string, sessdata: string): Promise<PlayUrlResponse> {
+  let res = await requestJson<PlayUrlResponse>(url, await biliMediaHeaders(sessdata));
+  if (isBiliBanned(res.code, res.message)) {
+    await refreshBiliFingerprint();
+    res = await requestJson<PlayUrlResponse>(url, await biliMediaHeaders(sessdata));
+  }
+  return res;
+}
+
 type ResolvedStream =
   | { kind: "durl"; url: string; size?: number; height?: number }
   | { kind: "dash"; videoUrl: string; audioUrl: string; height?: number };
@@ -112,13 +128,10 @@ export function extractSessdata(cookieDump: string): string {
  * to a combined MP4 (durl) which tops out around 720p.
  */
 async function resolveStreams(bvid: string, cid: number, sessdata: string, qn = 116): Promise<ResolvedStream | null> {
-  const headers = { ...BILI_HEADERS };
-  if (sessdata?.trim()) headers.Cookie = `SESSDATA=${sessdata.trim()}`;
-
   // DASH carries every quality level (1080p / 1080p60 / 4K with membership).
-  const dash = await requestJson<PlayUrlResponse>(
+  const dash = await fetchPlayUrl(
     `https://api.bilibili.com/x/player/playurl?bvid=${bvid}&cid=${cid}&qn=${qn}&fnval=4048&fnver=0&fourk=1`,
-    headers,
+    sessdata,
   );
   if (dash.code === 0 && dash.data?.dash?.video?.length && dash.data.dash.audio?.length) {
     // Prefer highest resolution, then highest bitrate within it.
@@ -132,30 +145,30 @@ async function resolveStreams(bvid: string, cid: number, sessdata: string, qn = 
   }
 
   // Fallback: combined MP4 (only up to ~720p).
-  const durlRes = await requestJson<PlayUrlResponse>(
+  const durlRes = await fetchPlayUrl(
     `https://api.bilibili.com/x/player/playurl?bvid=${bvid}&cid=${cid}&qn=${qn}&fnval=0&fnver=0&fourk=1`,
-    headers,
+    sessdata,
   );
   if (durlRes.code === 0 && durlRes.data?.durl?.length) {
     const first = durlRes.data.durl[0];
     return { kind: "durl", url: first.url, size: first.size };
   }
 
+  if (isBiliBanned(dash.code, dash.message)) throw new Error(BILI_BANNED_HINT);
   throw new Error(`B站接口错误: ${dash.code !== 0 ? dash.message : "无可用视频流"}`);
 }
 
 /** Resolve the best DASH audio-only stream (for "仅音频" downloads). */
 async function resolveAudioStream(bvid: string, cid: number, sessdata: string): Promise<string | null> {
-  const headers = { ...BILI_HEADERS };
-  if (sessdata?.trim()) headers.Cookie = `SESSDATA=${sessdata.trim()}`;
-  const dash = await requestJson<PlayUrlResponse>(
+  const dash = await fetchPlayUrl(
     `https://api.bilibili.com/x/player/playurl?bvid=${bvid}&cid=${cid}&qn=116&fnval=4048&fnver=0&fourk=1`,
-    headers,
+    sessdata,
   );
   if (dash.code === 0 && dash.data?.dash?.audio?.length) {
     const audio = [...dash.data.dash.audio].sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0))[0];
     return audio.baseUrl || audio.base_url || "";
   }
+  if (isBiliBanned(dash.code, dash.message)) throw new Error(BILI_BANNED_HINT);
   return null;
 }
 
@@ -169,17 +182,16 @@ export async function resolveVideoStreamUrl(bvid: string, cid: number, sessdata:
 
 /** Resolve a seekable combined-MP4 (durl) stream URL for inline <video> playback. */
 async function resolveCombinedStream(bvid: string, cid: number, sessdata: string): Promise<{ url: string; size?: number } | null> {
-  const headers = { ...BILI_HEADERS };
-  if (sessdata?.trim()) headers.Cookie = `SESSDATA=${sessdata.trim()}`;
   for (const qn of [64, 32, 16]) {
-    const res = await requestJson<PlayUrlResponse>(
+    const res = await fetchPlayUrl(
       `https://api.bilibili.com/x/player/playurl?bvid=${bvid}&cid=${cid}&qn=${qn}&fnval=0&fnver=0&fourk=1`,
-      headers,
+      sessdata,
     );
     if (res.code === 0 && res.data?.durl?.length) {
       const first = res.data.durl[0];
       return { url: first.url, size: first.size };
     }
+    if (isBiliBanned(res.code, res.message)) throw new Error(BILI_BANNED_HINT);
   }
   return null;
 }
