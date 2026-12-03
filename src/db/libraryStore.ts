@@ -89,10 +89,6 @@ export interface LibraryQueryResult {
 const LEAN_LIST_COLUMNS =
   "id, created_at, updated_at, title, author, duration, bvid, link, summary, subtitle_count, category, tags, notes, mode, pic, chapters_json";
 
-function stripHeavyFields(item: LibraryItem): LibraryItem {
-  return { ...item, transcript: "", article: "" };
-}
-
 export function queryLibrary(db: Database.Database, userId: number, options: LibraryQueryOptions = {}): LibraryQueryResult {
   const page = Math.max(1, Number(options.page || 1));
   const pageSize = Math.min(100, Math.max(1, Number(options.pageSize || 20)));
@@ -129,15 +125,17 @@ export function queryLibrary(db: Database.Database, userId: number, options: Lib
     return { items: rows.map(rowToItem), total, page, pageSize, categories, tags };
   }
 
-  // Search path: FTS + in-memory scoring (result set is bounded by FTS LIMIT).
-  const allItems = loadLibrary(db, userId);
-  let filtered = searchLibraryItems(db, userId, q, allItems);
+  // Search path: FTS returns at most 500 candidate ids; hydrate only those
+  // rows (lean columns) instead of loading every item's transcript/article.
+  let filtered = searchViaFts(db, userId, q);
+  if (filtered === null || !filtered.length) {
+    // No FTS index, or a query the trigram tokenizer can't match (terms under
+    // 3 chars): fall back to a SQL LIKE scan that still avoids full rows.
+    const scan = searchBySubstring(db, userId, q, { category, tag, sort, page, pageSize });
+    return { ...scan, categories, tags };
+  }
   if (category) filtered = filtered.filter((i) => i.category === category);
   if (tag) filtered = filtered.filter((i) => (i.tags || []).some((t) => t.toLowerCase() === tag));
-  if (!filtered.length) {
-    const qLower = q.toLowerCase();
-    filtered = allItems.filter((i) => itemMatches(i, qLower)).map((i) => ({ ...i, snippet: makeSnippet(i, qLower), highlights: [q] }));
-  }
   filtered = [...filtered].sort((a, b) => {
     if (sort === "updated_asc") return String(a.updated_at || a.created_at).localeCompare(String(b.updated_at || b.created_at));
     if (sort === "title_asc") return a.title.localeCompare(b.title, "zh-Hans-CN");
@@ -146,8 +144,7 @@ export function queryLibrary(db: Database.Database, userId: number, options: Lib
   });
   const total = filtered.length;
   const start = (page - 1) * pageSize;
-  // Match-scoring needed the full text; the page payload doesn't.
-  return { items: filtered.slice(start, start + pageSize).map(stripHeavyFields), total, page, pageSize, categories, tags };
+  return { items: filtered.slice(start, start + pageSize), total, page, pageSize, categories, tags };
 }
 
 function sortToOrderBy(sort: string): string {
@@ -167,34 +164,103 @@ function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => "\\" + c);
 }
 
-function searchLibraryItems(db: Database.Database, userId: number, q: string, allItems: LibraryItem[]): LibraryItem[] {
-  const byId = new Map(allItems.map((item) => [item.id, item]));
+const FTS_CANDIDATE_LIMIT = 500;
+
+/** FTS candidates hydrated with lean columns. null = FTS unusable. */
+function searchViaFts(db: Database.Database, userId: number, q: string): LibraryItem[] | null {
+  let rows: Array<{ id: string; snippet?: string }>;
   try {
     const ftsQuery = toFtsQuery(q);
-    if (!ftsQuery) throw new Error("empty fts query");
-    const rows = db.prepare(
-      `SELECT id, snippet(library_items_fts, 2, '<mark>', '</mark>', '…', 18) AS snippet
+    if (!ftsQuery) return null;
+    rows = db.prepare(
+      `SELECT id, snippet(library_items_fts, -1, '<mark>', '</mark>', '…', 18) AS snippet
        FROM library_items_fts
        WHERE user_id = ? AND library_items_fts MATCH ?
        ORDER BY bm25(library_items_fts)
-       LIMIT 500`
+       LIMIT ${FTS_CANDIDATE_LIMIT}`
     ).all(String(userId), ftsQuery) as Array<{ id: string; snippet?: string }>;
-    return rows
-      .map((row) => {
-        const item = byId.get(row.id);
-        if (!item) return null;
-        // snippet() highlights a fixed column (title/author), so a query that
-        // matches only a later column (transcript/article) carries no <mark>.
-        // Rebuild the excerpt from the item text in that case so the hit stays
-        // highlighted wherever it landed.
-        const raw = row.snippet?.includes("<mark>") ? row.snippet : makeSnippet(item, q.toLowerCase());
-        return { ...item, snippet: cleanSnippet(raw), highlights: [q] };
-      })
-      .filter(Boolean) as LibraryItem[];
   } catch {
-    const qLower = q.toLowerCase();
-    return allItems.filter((i) => itemMatches(i, qLower)).map((i) => ({ ...i, snippet: makeSnippet(i, qLower), highlights: [q] }));
+    return null;
   }
+  if (!rows.length) return [];
+  const byId = loadLeanItems(db, userId, rows.map((r) => r.id));
+  const qLower = q.toLowerCase();
+  return rows
+    .map((row) => {
+      const item = byId.get(row.id);
+      if (!item) return null;
+      // snippet(-1) auto-selects the column containing the hit, so transcript /
+      // article matches stay highlighted without reading their full text here.
+      const raw = row.snippet?.includes("<mark>") ? row.snippet : makeSnippet(item, qLower);
+      return { ...item, snippet: cleanSnippet(raw), highlights: [q] };
+    })
+    .filter(Boolean) as LibraryItem[];
+}
+
+function loadLeanItems(db: Database.Database, userId: number, ids: string[]): Map<string, LibraryItem> {
+  const byId = new Map<string, LibraryItem>();
+  if (!ids.length) return byId;
+  const rows = db
+    .prepare(`SELECT ${LEAN_LIST_COLUMNS} FROM library_items WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`)
+    .all(userId, ...ids) as any[];
+  for (const row of rows) byId.set(row.id, rowToItem(row));
+  return byId;
+}
+
+interface SubstringSearchOptions {
+  category: string;
+  tag: string;
+  sort: string;
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * LIKE fallback for queries the trigram tokenizer cannot match (<3-char terms)
+ * or when the FTS table is missing. One scan for the count, one for the page,
+ * and heavy text only for the ≤pageSize rows that need snippets.
+ */
+function searchBySubstring(
+  db: Database.Database,
+  userId: number,
+  q: string,
+  opts: SubstringSearchOptions
+): { items: LibraryItem[]; total: number; page: number; pageSize: number } {
+  const where: string[] = [
+    "user_id = @userId",
+    `(LOWER(title) LIKE @like ESCAPE '\\' OR LOWER(author) LIKE @like ESCAPE '\\' OR LOWER(summary) LIKE @like ESCAPE '\\'
+      OR LOWER(transcript) LIKE @like ESCAPE '\\' OR LOWER(article) LIKE @like ESCAPE '\\' OR LOWER(category) LIKE @like ESCAPE '\\'
+      OR LOWER(notes) LIKE @like ESCAPE '\\' OR LOWER(tags) LIKE @like ESCAPE '\\')`,
+  ];
+  const params: Record<string, unknown> = { userId, like: `%${escapeLike(q.toLowerCase())}%` };
+  if (opts.category) {
+    where.push("category = @category");
+    params.category = opts.category;
+  }
+  if (opts.tag) {
+    where.push("LOWER(tags) LIKE @tagLike ESCAPE '\\'");
+    params.tagLike = `%"${escapeLike(opts.tag)}"%`;
+  }
+  const whereSql = where.join(" AND ");
+  const total = (db.prepare(`SELECT COUNT(*) AS c FROM library_items WHERE ${whereSql}`).get(params) as { c: number }).c;
+  if (!total) return { items: [], total: 0, page: opts.page, pageSize: opts.pageSize };
+
+  const rows = db
+    .prepare(`SELECT ${LEAN_LIST_COLUMNS} FROM library_items WHERE ${whereSql} ORDER BY ${sortToOrderBy(opts.sort)} LIMIT @limit OFFSET @offset`)
+    .all({ ...params, limit: opts.pageSize, offset: (opts.page - 1) * opts.pageSize }) as any[];
+  const items = rows.map(rowToItem);
+  if (items.length) {
+    const heavyRows = db
+      .prepare(`SELECT id, title, summary, article, transcript, notes FROM library_items WHERE user_id = ? AND id IN (${items.map(() => "?").join(",")})`)
+      .all(userId, ...items.map((i) => i.id)) as any[];
+    const heavyById = new Map(heavyRows.map((r) => [r.id, r]));
+    const qLower = q.toLowerCase();
+    for (const item of items) {
+      item.snippet = makeSnippet({ ...item, ...heavyById.get(item.id) }, qLower);
+      item.highlights = [q];
+    }
+  }
+  return { items, total, page: opts.page, pageSize: opts.pageSize };
 }
 
 function toFtsQuery(q: string): string {
@@ -397,8 +463,11 @@ export function deleteLibraryFtsItem(db: Database.Database, userId: number, id: 
 
 export function listTags(db: Database.Database, userId: number): TagInfo[] {
   const counts = new Map<string, number>();
-  for (const item of loadLibrary(db, userId)) {
-    for (const tag of item.tags || []) counts.set(tag, (counts.get(tag) || 0) + 1);
+  // Only the tags column is needed to count; full rows (transcripts, articles)
+  // would make this scale with library size.
+  const rows = db.prepare("SELECT tags FROM library_items WHERE user_id = ?").all(userId) as Array<{ tags: string }>;
+  for (const row of rows) {
+    for (const tag of parseTags(row.tags || "[]")) counts.set(tag, (counts.get(tag) || 0) + 1);
   }
   const metaRows = db.prepare("SELECT tag_name, color, description FROM tag_metadata WHERE user_id = ?").all(userId) as any[];
   const meta = new Map(metaRows.map((r) => [r.tag_name, r]));
@@ -421,9 +490,9 @@ export function renameTag(db: Database.Database, userId: number, from: string, t
   const fromTag = cleanTag(from).toLowerCase();
   const toTag = cleanTag(to);
   if (!fromTag || !toTag) return 0;
-  return mutateItems(db, userId, (item) => {
-    if (!item.tags.some((t) => t.toLowerCase() === fromTag)) return null;
-    return { tags: normalizeTags(item.tags.map((t) => (t.toLowerCase() === fromTag ? toTag : t))) };
+  return mutateItemTags(db, userId, (tags) => {
+    if (!tags.some((t) => t.toLowerCase() === fromTag)) return null;
+    return tags.map((t) => (t.toLowerCase() === fromTag ? toTag : t));
   });
 }
 
@@ -434,9 +503,9 @@ export function mergeTags(db: Database.Database, userId: number, from: string, t
 export function deleteTag(db: Database.Database, userId: number, tag: string): number {
   const target = cleanTag(tag).toLowerCase();
   if (!target) return 0;
-  return mutateItems(db, userId, (item) => {
-    if (!item.tags.some((t) => t.toLowerCase() === target)) return null;
-    return { tags: item.tags.filter((t) => t.toLowerCase() !== target) };
+  return mutateItemTags(db, userId, (tags) => {
+    if (!tags.some((t) => t.toLowerCase() === target)) return null;
+    return tags.filter((t) => t.toLowerCase() !== target);
   });
 }
 
@@ -471,9 +540,39 @@ export function bulkDeleteItems(db: Database.Database, userId: number, ids: stri
   return tx(cleanIds) as number;
 }
 
-function mutateItems(db: Database.Database, userId: number, mutate: (item: LibraryItem) => Partial<LibraryItem> | null): number {
-  const ids = loadLibrary(db, userId).map((i) => i.id);
-  return mutateSelectedItems(db, userId, ids, mutate);
+/**
+ * Tag-only bulk rewrite: reads id+tags (not full rows), updates the tags column
+ * and the FTS tags column in place, instead of re-saving every item.
+ */
+function mutateItemTags(db: Database.Database, userId: number, mutate: (tags: string[]) => string[] | null): number {
+  const rows = db.prepare("SELECT id, tags FROM library_items WHERE user_id = ?").all(userId) as Array<{ id: string; tags: string }>;
+  const now = nowSql();
+  const update = db.prepare("UPDATE library_items SET tags = ?, updated_at = ? WHERE id = ? AND user_id = ?");
+  let changed = 0;
+  const tx = db.transaction(() => {
+    for (const row of rows) {
+      const next = mutate(parseTags(row.tags || "[]"));
+      if (!next) continue;
+      const tags = normalizeTags(next);
+      if (update.run(JSON.stringify(tags), now, row.id, userId).changes === 0) continue;
+      if (!syncLibraryFtsTags(db, userId, row.id, tags)) {
+        // FTS row was missing; repair it with a full re-index of this item.
+        const item = findLibraryItem(db, userId, row.id);
+        if (item) syncLibraryFtsItem(db, userId, item);
+      }
+      changed += 1;
+    }
+  });
+  tx();
+  return changed;
+}
+
+function syncLibraryFtsTags(db: Database.Database, userId: number, id: string, tags: string[]): boolean {
+  try {
+    return db.prepare("UPDATE library_items_fts SET tags = ? WHERE id = ? AND user_id = ?").run(tags.join(" "), id, String(userId)).changes > 0;
+  } catch {
+    return false;
+  }
 }
 
 function mutateSelectedItems(db: Database.Database, userId: number, ids: string[], mutate: (item: LibraryItem) => Partial<LibraryItem> | null): number {

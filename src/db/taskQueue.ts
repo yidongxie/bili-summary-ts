@@ -944,8 +944,10 @@ async function processTask(
     }
 
     if (!apiKey) {
-      failTask(db, task, "请先在设置中填写 API Key");
-      return;
+      // Throw so runTask's catch performs the failTask + quota refund. Calling
+      // failTask here and returning undefined would make runTask treat it as a
+      // success and bind undefined into completeTask.
+      throw new Error("请先在设置中填写 API Key");
     }
 
     const llmConfig = { apiKey, baseUrl, model };

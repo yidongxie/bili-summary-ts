@@ -126,7 +126,7 @@ app.use("/api", (req: Request, res: Response, next: NextFunction) => {
 const dataDir = path.resolve(__dirname, "..", "data");
 const db = createDb(dataDir);
 runStartupMaintenance(db);
-scheduleMaintenance(db);
+let maintenanceTimer: NodeJS.Timeout | null = scheduleMaintenance(db);
 
 // Attach the authenticated user (if any) to req.user for downstream routes.
 // All API handlers read `req.user`, so this middleware must run before any
@@ -272,6 +272,71 @@ process.on("uncaughtException", (err) => {
   console.error("[uncaughtException]", err);
 });
 
+let httpServer: import("http").Server | null = null;
+let shuttingDown = false;
+let shutdownHandlersRegistered = false;
+const SHUTDOWN_TIMEOUT_MS = Math.max(1000, parseInt(process.env.SHUTDOWN_TIMEOUT_MS || "8000", 10) || 8000);
+
+/**
+ * Graceful shutdown: stop accepting connections, wait (bounded) for in-flight
+ * requests, checkpoint the WAL and close SQLite. In-flight summary tasks are
+ * intentionally not awaited — startup maintenance refunds and fails them.
+ */
+export async function shutdownServer(signal = "shutdown"): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[shutdown] 收到 ${signal}，正在优雅退出…`);
+
+  if (maintenanceTimer) {
+    clearInterval(maintenanceTimer);
+    maintenanceTimer = null;
+  }
+
+  const server = httpServer;
+  httpServer = null;
+  if (server) {
+    await new Promise<void>((resolve) => {
+      const force = setTimeout(() => {
+        console.warn(`[shutdown] ${SHUTDOWN_TIMEOUT_MS}ms 内未完成，强制断开剩余连接`);
+        server.closeAllConnections?.();
+      }, SHUTDOWN_TIMEOUT_MS);
+      force.unref?.();
+      server.close(() => {
+        clearTimeout(force);
+        resolve();
+      });
+      // Keep-alive sockets would otherwise hold close() open until they expire.
+      server.closeIdleConnections?.();
+    });
+  }
+
+  try {
+    db.pragma("wal_checkpoint(TRUNCATE)");
+  } catch (err) {
+    console.warn("[shutdown] WAL checkpoint 失败:", err);
+  }
+  try {
+    db.close();
+  } catch (err) {
+    console.warn("[shutdown] 关闭数据库失败:", err);
+  }
+}
+
+function registerShutdownHandlers(): void {
+  if (shutdownHandlersRegistered) return;
+  shutdownHandlersRegistered = true;
+  const handle = (signal: NodeJS.Signals) => {
+    shutdownServer(signal)
+      .then(() => process.exit(0))
+      .catch((err) => {
+        console.error("[shutdown] 退出失败:", err);
+        process.exit(1);
+      });
+  };
+  process.once("SIGTERM", () => handle("SIGTERM"));
+  process.once("SIGINT", () => handle("SIGINT"));
+}
+
 export function startServer(host?: string, port?: number): Promise<string> {
   const h = host || HOST;
   const p = port || PORT;
@@ -281,6 +346,8 @@ export function startServer(host?: string, port?: number): Promise<string> {
       console.log(`BiliStudy V2 started: ${url}`);
       resolve(url);
     });
+    httpServer = server;
+    registerShutdownHandlers();
     server.on("error", reject);
   });
 }
