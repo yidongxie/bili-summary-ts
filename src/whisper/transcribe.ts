@@ -77,9 +77,18 @@ function requestJson<T>(url: string, headers: Record<string, string>, timeout = 
       const chunks: Buffer[] = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf-8');
+        const contentType = String(res.headers['content-type'] || '');
         try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
+          resolve(JSON.parse(body));
         } catch (e) {
+          if (/html/i.test(contentType) || /^\s*<!doctype/i.test(body)) {
+            console.error(`[transcribe] non-JSON response status=${res.statusCode} type=${contentType} body=${body.slice(0, 120).replace(/\s+/g, ' ')}`);
+            reject(new Error(res.statusCode === 412
+              ? 'B站接口触发风控（HTTP 412）。请在设置页配置 B 站 Cookies 后重试，或稍后再试。'
+              : `B站接口返回了 HTML 而非 JSON（HTTP ${res.statusCode}）。请稍后重试，或在设置页配置 B 站 Cookies。`));
+            return;
+          }
           reject(new Error(`JSON parse: ${e}`));
         }
       });
@@ -101,8 +110,10 @@ interface PlayUrlResponse {
 }
 
 /** Get a direct audio (or fallback combined) stream URL from Bilibili. */
-async function getAudioStreamUrl(bvid: string, cid: number): Promise<string> {
-  const headers = { ...BILI_HEADERS_FOR_MEDIA };
+async function getAudioStreamUrl(bvid: string, cid: number, sessdata?: string): Promise<string> {
+  const headers = sessdata && sessdata.trim()
+    ? { ...BILI_HEADERS_FOR_MEDIA, Cookie: `SESSDATA=${sessdata.trim()}` }
+    : { ...BILI_HEADERS_FOR_MEDIA };
   // fnval=16 = request DASH; 4048 enables most formats
   const url = `https://api.bilibili.com/x/player/playurl?bvid=${bvid}&cid=${cid}&qn=64&fnval=4048&fnver=0&fourk=1`;
   const res = await requestJson<PlayUrlResponse>(url, headers);
@@ -489,13 +500,14 @@ export async function transcribeBilibiliAudio(
   bvid: string,
   cid: number,
   whisper: WhisperConfig,
+  sessdata?: string,
 ): Promise<AudioTranscribeResult> {
   if (!whisper.apiKey) throw new Error('缺少 Whisper API Key');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bilistudy-'));
   const rawFile = path.join(tmpDir, 'audio.bin');
   const mp3File = path.join(tmpDir, 'audio.mp3');
   try {
-    const streamUrl = await getAudioStreamUrl(bvid, cid);
+    const streamUrl = await getAudioStreamUrl(bvid, cid, sessdata);
     await downloadToFile(streamUrl, rawFile);
     await ffmpegToMp3(rawFile, mp3File);
     const result = await transcribeFileSmart(mp3File, whisper);

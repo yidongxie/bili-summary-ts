@@ -36,7 +36,15 @@ const BILI_HEADERS: Record<string, string> = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   Referer: 'https://www.bilibili.com',
+  Accept: 'application/json, text/plain, */*',
+  'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
 };
+
+function biliHeaders(sessdata?: string): Record<string, string> {
+  return sessdata && sessdata.trim()
+    ? { ...BILI_HEADERS, Cookie: `SESSDATA=${sessdata.trim()}` }
+    : BILI_HEADERS;
+}
 
 // ── HTTP helper (zero-dependency) ──────────────────────────────────
 
@@ -48,9 +56,19 @@ function requestJson<T>(url: string, headers?: Record<string, string>, timeout =
       const chunks: Buffer[] = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf-8');
+        const contentType = String(res.headers['content-type'] || '');
         try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
+          resolve(JSON.parse(body));
         } catch (e) {
+          // B站风控/验证页会以 HTML 响应；把原始解析错误换成可操作提示。
+          if (/html/i.test(contentType) || /^\s*<!doctype/i.test(body)) {
+            console.error(`[bilibili] non-JSON response status=${res.statusCode} type=${contentType} body=${body.slice(0, 120).replace(/\s+/g, ' ')}`);
+            reject(new Error(res.statusCode === 412
+              ? 'B站接口触发风控（HTTP 412）。请在设置页配置 B 站 Cookies 后重试，或稍后再试。'
+              : `B站接口返回了 HTML 而非 JSON（HTTP ${res.statusCode}）。请稍后重试，或在设置页配置 B 站 Cookies。`));
+            return;
+          }
           reject(new Error(`JSON parse error: ${e}`));
         }
       });
@@ -104,10 +122,10 @@ interface BiliViewResponse {
   };
 }
 
-export async function fetchVideoInfo(videoId: string): Promise<VideoInfo> {
+export async function fetchVideoInfo(videoId: string, sessdata?: string): Promise<VideoInfo> {
   const params = videoId.startsWith('BV') ? `bvid=${videoId}` : `aid=${videoId.slice(2)}`;
   const url = `https://api.bilibili.com/x/web-interface/view?${params}`;
-  const res = await requestJson<BiliViewResponse>(url, BILI_HEADERS);
+  const res = await requestJson<BiliViewResponse>(url, biliHeaders(sessdata));
   if (res.code !== 0) throw new Error(`Bilibili API 错误: ${res.message}`);
   const d = res.data;
   return {
@@ -130,11 +148,11 @@ interface PageListResponse {
   data: { cid: number; page: number; part: string; duration: number }[];
 }
 
-export async function fetchPageList(bvid: string): Promise<{ cid: number; page: number; part: string; duration: number }[]> {
+export async function fetchPageList(bvid: string, sessdata?: string): Promise<{ cid: number; page: number; part: string; duration: number }[]> {
   try {
     const res = await requestJson<PageListResponse>(
       `https://api.bilibili.com/x/player/pagelist?bvid=${bvid}`,
-      BILI_HEADERS,
+      biliHeaders(sessdata),
     );
     if (res.code === 0 && Array.isArray(res.data) && res.data.length) {
       return res.data.map((p) => ({ cid: p.cid, page: p.page, part: p.part, duration: p.duration }));

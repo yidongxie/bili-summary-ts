@@ -47,9 +47,19 @@ function requestJson<T>(url: string, headers?: Record<string, string>, timeout =
       const chunks: Buffer[] = [];
       res.on("data", (c) => chunks.push(c));
       res.on("end", () => {
+        const body = Buffer.concat(chunks).toString("utf-8");
+        const contentType = String(res.headers["content-type"] || "");
         try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
+          resolve(JSON.parse(body));
         } catch (e) {
+          // B站风控/验证页会以 HTML 响应；把原始解析错误换成可操作提示。
+          if (/html/i.test(contentType) || /^\s*<!doctype/i.test(body)) {
+            console.error(`[download] non-JSON response status=${res.statusCode} type=${contentType} body=${body.slice(0, 120).replace(/\s+/g, " ")}`);
+            reject(new Error(res.statusCode === 412
+              ? "B站接口触发风控（HTTP 412）。请在设置页配置 B 站 Cookies 后重试，或稍后再试。"
+              : `B站接口返回了 HTML 而非 JSON（HTTP ${res.statusCode}）。请稍后重试，或在设置页配置 B 站 Cookies。`));
+            return;
+          }
           reject(new Error(`JSON parse error: ${e}`));
         }
       });
@@ -393,8 +403,10 @@ export function createDownloadRouter(db: Database.Database): Router {
     if (!bvid) { res.status(400).json({ success: false, error: "缺少 bvid" }); return; }
 
     try {
-      const info = await fetchVideoInfo(bvid);
-      const pages = await fetchPageList(bvid);
+      const config = getDecryptedConfig(db, userId);
+      const sessdata = extractSessdata(config.yt_dlp_cookies || "");
+      const info = await fetchVideoInfo(bvid, sessdata);
+      const pages = await fetchPageList(bvid, sessdata);
       const list = pages.length ? pages : [{ cid: info.cid, page: 1, part: info.title, duration: info.duration }];
       res.json({ success: true, title: info.title, author: info.author, pic: info.pic, pages: list });
     } catch (err: any) {
@@ -514,9 +526,9 @@ export function createDownloadRouter(db: Database.Database): Router {
     if (!bvid) { res.status(400).json({ success: false, error: "缺少 bvid" }); return; }
 
     try {
-      const info = await fetchVideoInfo(bvid);
       const config = getDecryptedConfig(db, userId);
       const sessdata = extractSessdata(config.yt_dlp_cookies || "");
+      const info = await fetchVideoInfo(bvid, sessdata);
       const cidParam = parseInt(String(req.query.cid || ""), 10);
       const cid = Number.isFinite(cidParam) && cidParam > 0 ? cidParam : info.cid;
 
@@ -553,12 +565,12 @@ export function createDownloadRouter(db: Database.Database): Router {
     }
 
     try {
-      const info = await fetchVideoInfo(bvid);
       const config = getDecryptedConfig(db, userId);
       // yt_dlp_cookies is a Netscape/header-style cookie dump; pull SESSDATA
-      // out of it so we can attach it to the playurl request for higher
-      // quality. Videos without a login still download fine at base quality.
+      // out of it so we can attach it to the view/playurl requests — that both
+      // lifts the quality cap and gets past B站风控 HTML challenges.
       const sessdata = extractSessdata(config.yt_dlp_cookies || "");
+      const info = await fetchVideoInfo(bvid, sessdata);
 
       // Optional page (cid) for multi-part (分P) videos; defaults to the first page.
       const cidParam = parseInt(String(req.query.cid || ""), 10);

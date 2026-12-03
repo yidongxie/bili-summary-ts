@@ -423,14 +423,17 @@ async function processBilibili(
   mode: SummaryMode
 ) {
   const videoId = await extractBilibiliVideoId(url);
+  // Reuse the user's B站 cookies for every metadata/stream request — without
+  // SESSDATA the API can answer with an HTML risk-control page (HTTP 412).
+  const sessdata = extractSessdata(getDecryptedConfig(db, task.userId).yt_dlp_cookies || "");
 
   updateProgress(db, task, "获取视频元数据…");
-  const info = await fetchBilibiliVideoInfo(videoId);
+  const info = await fetchBilibiliVideoInfo(videoId, sessdata);
   assertDurationWithinLimit(info.duration, "视频");
   const bvid = info.bvid;
   const cid = info.cid;
 
-  const pages = await fetchPageList(bvid);
+  const pages = await fetchPageList(bvid, sessdata);
   const correctCid = pages.length && pages[0].cid ? pages[0].cid : cid;
   if (correctCid !== cid) console.log("[cid] pagelist cid=%d differs from view cid=%d, using pagelist", correctCid, cid);
 
@@ -442,7 +445,7 @@ async function processBilibili(
   }
 
   updateProgress(db, task, "语音转写中…");
-  const whisperResult = await transcribeBilibiliAudio(bvid, correctCid, whisperConfig);
+  const whisperResult = await transcribeBilibiliAudio(bvid, correctCid, whisperConfig, sessdata);
   let subtitles = whisperResult.segments?.length
     ? whisperResult.segments
     : whisperResult.text ? [{ from: 0, to: info.duration, content: whisperResult.text }] : [];
@@ -482,7 +485,6 @@ async function processBilibili(
   const visionConfig = getVisionConfig(db, task.userId);
   if (visionConfig) {
     try {
-      const sessdata = extractSessdata(getDecryptedConfig(db, task.userId).yt_dlp_cookies || "");
       const videoUrl = await resolveVideoStreamUrl(bvid, correctCid, sessdata);
       if (videoUrl) {
         updateProgress(db, task, "分析视频画面…");
