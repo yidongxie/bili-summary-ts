@@ -148,7 +148,11 @@ export async function summarizeText(
   meta?: { title?: string; author?: string; duration?: string },
   segments?: Array<{ from: number; to?: number; content: string }>,
 ): Promise<string> {
-  if (!text.trim()) return "视频没有可用的转写文本，无法总结。";
+  // A music-only / speechless video can still transcribe to punctuation ("."),
+  // which would otherwise make the model invent an empty shell of a summary.
+  if (!text.replace(/[\s\p{P}\p{S}]/gu, "")) {
+    return "未识别到语音内容（视频可能是纯音乐或无人声），无法生成总结。";
+  }
   let input = clampMiddle(text);
 
   // Timeline mode needs real timestamps so the model can produce an accurate

@@ -27,8 +27,8 @@ const PLATFORMS = [
 ];
 
 const QUICK_TAGS = [
-  { label: '🎬 示例视频', sample: 'https://www.bilibili.com/video/BV1xx411c7mD' },
-  { label: '📚 学术论文', sample: 'https://www.bilibili.com/video/BV1uv411q7Mv' },
+  { label: '⚡ 快速示例', sample: 'https://www.bilibili.com/video/BV1nbkWzfEZ9' },
+  { label: '📚 知识科普', sample: 'https://www.bilibili.com/video/BV1SVkHzwEPF' },
 ];
 
 const MODES: Array<{ key: SummaryMode; label: string }> = [
