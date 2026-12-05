@@ -118,7 +118,7 @@ export function createThemesRouter(db: Database.Database): Router {
           { role: "system", content: CLASSIFY_SYSTEM_PROMPT },
           { role: "user", content: buildClassifyUserPrompt(item.title, item.summary || "", existing) },
         ],
-        30,
+        100,
       );
       const name = cleanThemeName(raw);
       if (!name) throw new Error("未能识别主题");
@@ -159,7 +159,7 @@ export function createThemesRouter(db: Database.Database): Router {
           { role: "system", content: THEME_SYNTHESIS_SYSTEM_PROMPT },
           { role: "user", content: buildThemeSynthesisUserPrompt(theme.name, blocks) },
         ],
-        2400,
+        6000,
       );
       const totalChars = blocks.reduce((n, b) => n + b.summary.length, 0);
       recordApiUsage(db, userId, { provider: "deepseek", model: llm.model, endpoint: "/api/themes/summarize", tokens_input: Math.ceil(totalChars / 4), tokens_output: Math.ceil(markdown.length / 4) });

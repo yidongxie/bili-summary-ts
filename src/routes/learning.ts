@@ -124,7 +124,7 @@ export function createLearningRouter(db: Database.Database): Router {
           { role: "system", content: QUIZ_SYSTEM_PROMPT },
           { role: "user", content: buildQuizUserPrompt(item.title, item.summary, item.transcript || "") },
         ],
-        1400,
+        3000,
       );
       const jsonText = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
       let questions: any[] = [];

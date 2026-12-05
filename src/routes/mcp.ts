@@ -236,7 +236,7 @@ async function answerFromLibrary(db: Database.Database, userId: number, question
       { role: "system", content: ASK_SYSTEM_PROMPT },
       { role: "user", content: `问题：${question}\n\n资料片段：\n${context}` },
     ],
-    1200,
+    2500,
   );
   return {
     answer,

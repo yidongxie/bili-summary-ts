@@ -10,7 +10,15 @@ const SUMMARY_CONSTRAINTS =
   '2) 合理推断请标注"（推断）"；\n' +
   '3) 不要出现"字幕""转写""转录"等字眼，统一以"视频"指代；\n' +
   '4) 直接输出总结，不要写"以下是总结"等开场白；\n' +
-  '5) 视频基本信息中的标题、UP主/作者、时长从元数据获取；若未提供则写"未知"，绝不编造；核心主题从内容中提取。';
+  '5) 视频基本信息中的标题、UP主/作者、时长从元数据获取；若未提供则写"未知"，绝不编造；核心主题从内容中提取；\n' +
+  '6) 每个要点都要落到视频里的具体证据（数据、案例、原话或做法），禁止"很重要""值得关注""受益匪浅"这类空泛套话；\n' +
+  '7) 经验必须可迁移：写清「什么场景 → 怎么做 → 为什么有效」，而不是把结论换个说法重复一遍。';
+
+const EXPERIENCE_SECTION = [
+  '## 经验与行动',
+  '- **可迁移的经验**：2-3 条，每条按「场景 → 做法 → 为什么有效」写，必须源自视频内容，不要通用鸡汤。',
+  '- **可执行的下一步**：1 条今天就能动手的具体动作，写清对象、步骤与预期结果。',
+].join('\n');
 
 export const SUMMARIZE_SYSTEM_PROMPTS: Record<SummaryMode, string> = {
   brief: [
@@ -26,10 +34,9 @@ export const SUMMARIZE_SYSTEM_PROMPTS: Record<SummaryMode, string> = {
     '用表格呈现内容骨架（列：章节/时间定位/核心要点/关键案例），不要用长段落。',
     '',
     '## 三条最值得记住的点',
-    '挑出 3 个最高杠杆、最反直觉或最通用的结论，每条不超过 50 字。',
+    '挑出 3 个最高杠杆、最反直觉或最通用的结论，每条 1-2 句：结论 + 视频中的依据（数据/案例/做法）。',
     '',
-    '## 行动建议',
-    '- **可执行的下一步**：一句具体的行动建议。',
+    EXPERIENCE_SECTION,
     '',
     SUMMARY_CONSTRAINTS,
   ].join('\n'),
@@ -49,8 +56,8 @@ export const SUMMARIZE_SYSTEM_PROMPTS: Record<SummaryMode, string> = {
     '## 三条最值得记住的点',
     '挑出 3 个最关键的结论，每条充分展开、附上支撑数据或案例。',
     '',
-    '## 行动建议',
-    '- **可执行的下一步**：一句具体的行动建议。',
+    EXPERIENCE_SECTION,
+    '经验部分额外写清适用边界：什么情况下这套做法会失效。',
     '',
     SUMMARY_CONSTRAINTS,
   ].join('\n'),
@@ -70,8 +77,9 @@ export const SUMMARIZE_SYSTEM_PROMPTS: Record<SummaryMode, string> = {
     '时间戳必须使用输入中给出的真实时间范围，不要编造。',
     '',
     '## 三条最值得记住的点',
-    '## 行动建议',
-    '- **可执行的下一步**：一句具体的行动建议。',
+    '每条 1-2 句：结论 + 视频中的依据（数据/案例/做法）。',
+    '',
+    EXPERIENCE_SECTION,
     '',
     SUMMARY_CONSTRAINTS,
   ].join('\n'),
@@ -92,8 +100,9 @@ export const SUMMARIZE_SYSTEM_PROMPTS: Record<SummaryMode, string> = {
     '着重提炼可迁移的知识点与方法论，而不是复述叙事。',
     '',
     '## 三条最值得记住的点',
-    '## 行动建议',
-    '- **可执行的下一步**：一句具体的行动建议。',
+    '每条 1-2 句：结论 + 视频中的依据（数据/案例/做法）。',
+    '',
+    EXPERIENCE_SECTION,
     '',
     SUMMARY_CONSTRAINTS,
   ].join('\n'),
@@ -160,7 +169,7 @@ export function buildChatUserPrompt(question: string, summary: string, citations
 // ── Rewrite ──────────────────────────────────────────────────────────
 
 export const REWRITE_SYSTEM_PROMPT =
-  '你是内容改写助手。只基于提供的视频总结改写，不编造事实。';
+  '你是内容改写助手。只基于提供的视频总结改写，不编造事实：保留关键数据与案例，按目标平台的真实文体组织（标题、开头钩子、分节或要点、结尾互动），不要写成空洞口号或通用鸡汤。';
 
 export const REWRITE_STYLE_MAP: Record<string, string> = {
   '公众号': '写成公众号文章，标题吸引人，结构完整，分节清晰。',
@@ -186,7 +195,11 @@ export const TRANSLATE_SYSTEM_PROMPT =
 // ── Subtitle → article rewrite ───────────────────────────────────────
 
 export const ARTICLE_SYSTEM_PROMPT =
-  '你是内容编辑。把用户提供的字幕内容改写成一篇结构清晰、通顺易读的文章：去掉口语、语气词和重复，合并零散句子，用小标题组织，保留全部关键信息，不编造。用 Markdown 输出。';
+  '你是资深内容编辑。把用户提供的视频口播内容改写成一篇可以独立阅读的完整文章，而不是摘要：\n' +
+  '1) 去掉口语、语气词、重复和口头禅，合并零散句子，理顺逻辑顺序；\n' +
+  '2) 用 Markdown 输出：一个 # 标题 + 导语（2-3 句交代主题与结论）+ 若干 ## 小标题分节 + 结尾小结；\n' +
+  '3) 保留原文的全部关键信息：数据、案例、人名、步骤、因果关系都要留下，篇幅与原文信息量匹配，不要压缩成几条要点；\n' +
+  '4) 只写原文有的内容，不编造、不补充外部知识；原文含糊处保持含糊，不要替作者下结论。';
 
 export function buildArticleUserPrompt(text: string): string {
   return `请把下面的视频字幕改写成一篇文章：\n\n${text}`;

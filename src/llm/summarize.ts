@@ -49,7 +49,38 @@ function temperatureForMode(mode: SummaryMode): number {
 // ── Chat Completion ─────────────────────────────────────────────────
 
 interface ChatCompletionResponse {
-  choices: { message: { content: string } }[];
+  choices: { message: { content: string }; finish_reason?: string }[];
+}
+
+/**
+ * DeepSeek's V4.1-Flash family thinks by default and `max_tokens` covers the
+ * chain of thought PLUS the answer — a 2400 budget can be entirely consumed by
+ * reasoning, returning `content: ""` with HTTP 200. These tasks are extraction
+ * and rewriting, not hard reasoning, so thinking is turned off and the whole
+ * budget goes to the answer. The flag is only sent to DeepSeek (other
+ * OpenAI-compatible providers reject unknown params).
+ */
+export function buildChatRequestBody(
+  config: LlmConfig,
+  messages: { role: string; content: string }[],
+  maxTokens: number,
+  temperature: number,
+  stream = false,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    model: config.model,
+    messages,
+    temperature,
+    max_tokens: maxTokens,
+    seed: 42,
+  };
+  if (stream) body.stream = true;
+  let isDeepSeek = /deepseek/i.test(config.model || "");
+  try {
+    isDeepSeek = isDeepSeek || new URL(config.baseUrl).hostname.includes("deepseek");
+  } catch { /* malformed baseUrl — model name already decided */ }
+  if (isDeepSeek) body.thinking = { type: "disabled" };
+  return body;
 }
 
 export async function chatCompletion(
@@ -65,13 +96,22 @@ export async function chatCompletion(
   const cleanApiKey = (config.apiKey || "").replace(/[\r\n\s]+/g, "").trim();
   const res = await postJson<ChatCompletionResponse>(
     url,
-    { model: config.model, messages, temperature: temp, max_tokens: maxTokens, seed: 42 },
+    buildChatRequestBody(config, messages, maxTokens, temp),
     {
       headers: { Authorization: `Bearer ${cleanApiKey}` },
       timeout: 120000,
     },
   );
-  return res.choices[0].message.content;
+  const choice = res.choices?.[0];
+  const content = String(choice?.message?.content ?? "");
+  if (!content.trim()) {
+    throw new Error(
+      choice?.finish_reason === "length"
+        ? "模型输出预算被耗尽，未返回正文（请重试或缩短输入）"
+        : "模型未返回正文，请稍后重试",
+    );
+  }
+  return content;
 }
 
 /**
@@ -100,7 +140,7 @@ export async function chatCompletionStream(
     const resp = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${cleanApiKey}` },
-      body: JSON.stringify({ model: config.model, messages, temperature: 0.1, max_tokens: maxTokens, stream: true }),
+      body: JSON.stringify(buildChatRequestBody(config, messages, maxTokens, 0.1, true)),
       signal: controller.signal,
     });
     if (!resp.ok || !resp.body) {
@@ -167,7 +207,7 @@ export async function summarizeText(
     { role: "system", content: systemPrompt },
     { role: "user", content: buildSummarizeUserPrompt(input, meta) },
   ];
-  return chatCompletion(config, messages, 2400, mode);
+  return chatCompletion(config, messages, 8000, mode);
 }
 
 function formatTimelineSegments(segments: Array<{ from: number; to?: number; content: string }>): string {
@@ -234,7 +274,7 @@ export async function suggestTags(
     { role: "user", content: buildTagSuggestUserPrompt(title, author, trimmedSummary) },
   ];
   try {
-    const raw = await chatCompletion(config, messages, 200);
+    const raw = await chatCompletion(config, messages, 400);
     return normaliseTags(parseTagList(raw));
   } catch (e) {
     console.error("[suggestTags]", e);
@@ -298,7 +338,7 @@ export async function generateChapters(
         { role: "system", content: CHAPTER_SYSTEM_PROMPT },
         { role: "user", content: buildChapterUserPrompt(text, duration) },
       ],
-      1200,
+      2400,
     );
     return parseChapters(raw, duration);
   } catch (e) {

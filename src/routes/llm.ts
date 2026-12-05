@@ -62,7 +62,7 @@ export function createLlmRouter(db: Database.Database): Router {
           { role: "system", content: CHAT_SYSTEM_PROMPT },
           { role: "user", content: buildChatUserPrompt(question, summary, citations.map((c: any) => `[${Math.floor(c.time)}s] ${c.text}`), transcript) },
         ],
-        900,
+        2500,
       );
       recordApiUsage(db, userId, { provider: "deepseek", model: llm.model, endpoint: "/api/llm/chat", tokens_input: Math.ceil((summary.length + transcript.length + question.length) / 4), tokens_output: Math.ceil(answer.length / 4) });
       res.json({ success: true, answer, citations });
@@ -90,7 +90,7 @@ export function createLlmRouter(db: Database.Database): Router {
           { role: "system", content: REWRITE_SYSTEM_PROMPT },
           { role: "user", content: buildRewriteUserPrompt(platform, style, keyPoints, summary) },
         ],
-        1600,
+        4000,
       );
       recordApiUsage(db, userId, { provider: "deepseek", model: llm.model, endpoint: "/api/llm/rewrite", tokens_input: Math.ceil(summary.length / 4), tokens_output: Math.ceil(text.length / 4) });
       res.json({ success: true, text });
@@ -119,7 +119,7 @@ export function createLlmRouter(db: Database.Database): Router {
           { role: "system", content: TRANSLATE_SYSTEM_PROMPT },
           { role: "user", content: `目标语言：${target}\n\n待翻译内容：\n${text}` },
         ],
-        2400,
+        6000,
       );
       recordApiUsage(db, userId, { provider: "deepseek", model: llm.model, endpoint: "/api/llm/translate", tokens_input: Math.ceil(text.length / 4), tokens_output: Math.ceil(translated.length / 4) });
       res.json({ success: true, text: translated });
@@ -147,7 +147,7 @@ export function createLlmRouter(db: Database.Database): Router {
           { role: "system", content: ARTICLE_SYSTEM_PROMPT },
           { role: "user", content: buildArticleUserPrompt(text) },
         ],
-        2400,
+        8000,
       );
       recordApiUsage(db, userId, { provider: "deepseek", model: llm.model, endpoint: "/api/llm/article", tokens_input: Math.ceil(text.length / 4), tokens_output: Math.ceil(article.length / 4) });
       res.json({ success: true, article });
@@ -240,7 +240,7 @@ export function createLlmRouter(db: Database.Database): Router {
           ...history,
           { role: "user", content: `问题：${question}\n\n资料片段：\n${context}` },
         ],
-        1200,
+        4000,
         (delta) => {
           full += delta;
           send({ type: "delta", text: delta });
