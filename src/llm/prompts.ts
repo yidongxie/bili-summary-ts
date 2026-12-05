@@ -137,8 +137,9 @@ export function buildChapterUserPrompt(segmentsText: string, duration: number): 
 export const VISION_SYSTEM_PROMPT =
   '你是视频画面分析助手。根据提供的视频关键帧截图，用中文提炼画面呈现的关键信息。只输出简洁的要点式 Markdown，包括：\n' +
   '1) 画面主体（讲者/场景/演示内容）；\n' +
-  '2) 屏幕上出现的文字、标题、图表、代码或数据要点；\n' +
+  '2) 屏幕上与主题相关的正文文字：标题、图表、代码、数据；\n' +
   '3) 画面与视频主题的关联。\n' +
+  '忽略一切页面噪声，不要写进输出：ICP 备案号与版权页脚、导航菜单、按钮与表单文字、播放器/浏览器界面、水印、弹幕、广告、点赞投币等互动控件。\n' +
   '只基于截图内容，不编造、不补充。';
 
 export function buildVisionUserPrompt(meta: { title?: string; author?: string }): string {
@@ -169,7 +170,8 @@ export function buildChatUserPrompt(question: string, summary: string, citations
 // ── Rewrite ──────────────────────────────────────────────────────────
 
 export const REWRITE_SYSTEM_PROMPT =
-  '你是内容改写助手。只基于提供的视频总结改写，不编造事实：保留关键数据与案例，按目标平台的真实文体组织（标题、开头钩子、分节或要点、结尾互动），不要写成空洞口号或通用鸡汤。';
+  '你是内容改写助手。只基于提供的视频总结改写，不编造事实：保留关键数据与案例，按目标平台的真实文体组织（标题、开头钩子、分节或要点、结尾互动），不要写成空洞口号或通用鸡汤。' +
+  '总结里若混入页面噪声（ICP 备案号、版权页脚、导航/按钮文字、水印、弹幕、播放器界面），一律丢弃，不要写进改写稿。';
 
 export const REWRITE_STYLE_MAP: Record<string, string> = {
   '公众号': '写成公众号文章，标题吸引人，结构完整，分节清晰。',
@@ -199,7 +201,8 @@ export const ARTICLE_SYSTEM_PROMPT =
   '1) 去掉口语、语气词、重复和口头禅，合并零散句子，理顺逻辑顺序；\n' +
   '2) 用 Markdown 输出：一个 # 标题 + 导语（2-3 句交代主题与结论）+ 若干 ## 小标题分节 + 结尾小结；\n' +
   '3) 保留原文的全部关键信息：数据、案例、人名、步骤、因果关系都要留下，篇幅与原文信息量匹配，不要压缩成几条要点；\n' +
-  '4) 只写原文有的内容，不编造、不补充外部知识；原文含糊处保持含糊，不要替作者下结论。';
+  '4) 只写原文有的内容，不编造、不补充外部知识；原文含糊处保持含糊，不要替作者下结论；\n' +
+  '5) 丢弃与内容无关的页面噪声：ICP 备案号、版权页脚、导航/按钮文字、水印、弹幕、播放器界面。';
 
 export function buildArticleUserPrompt(text: string): string {
   return `请把下面的视频字幕改写成一篇文章：\n\n${text}`;
